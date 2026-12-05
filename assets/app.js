@@ -406,6 +406,7 @@ function renderPage() {
   if (page === "store") renderStore();
   if (page === "admin" && state.user?.isAdmin) renderAdminStore();
   loadServerStatus();
+  loadGamemodePing();
 }
 
 function home() {
@@ -611,6 +612,8 @@ function gamemodeTracker(modeId) {
   const tracker = trackerFor(mode);
   const players = tracker?.players || [];
   const online = Boolean(tracker?.online);
+  // No live IconStats heartbeat: loadGamemodePing() fills the status in from a direct ping.
+  const pingId = online ? "" : (mode.id || slug(mode.name));
   return `
     <section class="section-head">
       <p class="kicker">${escapeHtml(mode.tag)}</p>
@@ -618,15 +621,15 @@ function gamemodeTracker(modeId) {
       <p>${escapeHtml(mode.description)}</p>
     </section>
     <section class="tracker-grid">
-      <article class="panel tracker-hero">
+      <article class="panel tracker-hero" ${pingId ? `data-mode-ping="${escapeHtml(pingId)}"` : ""}>
         <div>
-          <p class="kicker">${online ? "Server Online" : "Server Offline"}</p>
+          <p class="kicker" data-ping-kicker>${online ? "Server Online" : "Server Offline"}</p>
           <h2>${escapeHtml(tracker?.name || mode.serverName || mode.name)}</h2>
           <button class="copy-ip" type="button" data-copy-ip="${escapeHtml(tracker?.ip || mode.ip || config.brand.serverAddress)}">${escapeHtml(tracker?.ip || mode.ip || config.brand.serverAddress)}</button>
         </div>
-        <div class="status-dot ${online ? "online" : ""}">${online ? "Online" : "Offline"}</div>
+        <div class="status-dot ${online ? "online" : ""}" data-ping-dot>${online ? "Online" : "Offline"}</div>
       </article>
-      ${trackerStat("Players", `${players.length}${tracker?.maxPlayers ? ` / ${tracker.maxPlayers}` : ""}`)}
+      ${trackerStat("Players", `${players.length}${tracker?.maxPlayers ? ` / ${tracker.maxPlayers}` : ""}`).replace("<strong>", "<strong data-ping-players>")}
       ${trackerStat("Peak Players", tracker?.maxPlayersEver ?? 0)}
       ${trackerStat("TPS", tracker?.tps && tracker.tps > 0 ? tracker.tps.toFixed(2) : "Waiting")}
       ${trackerStat("Ping", tracker?.pingMs ? `${tracker.pingMs}ms API / ${tracker.averagePlayerPingMs || 0}ms avg` : "Waiting")}
@@ -1457,6 +1460,22 @@ function directTrail() {
     parts.push(`<span>/</span><strong>${escapeHtml(params.get("user"))}</strong>`);
   }
   return parts.join("");
+}
+
+async function loadGamemodePing() {
+  const hero = document.querySelector("[data-mode-ping]");
+  if (!hero) return;
+  try {
+    const data = await fetch(apiUrl("/api/server/gamemodes")).then((res) => res.json());
+    const status = data.modes?.[hero.dataset.modePing];
+    if (!status?.online) return;
+    hero.querySelector("[data-ping-kicker]").textContent = "Server Online";
+    const dot = hero.querySelector("[data-ping-dot]");
+    dot.textContent = "Online";
+    dot.classList.add("online");
+    const players = document.querySelector("[data-ping-players]");
+    if (players && status.players) players.textContent = `${status.players.online} / ${status.players.max}`;
+  } catch {}
 }
 
 async function loadServerStatus() {

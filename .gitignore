@@ -1,6 +1,5 @@
 node_modules
-.vercel
-data/db.json
 *.log
 target
-data/iconrealms-db.json
+# Live data lives in /var/lib/iconrealms on the VPS, never in git.
+data/
