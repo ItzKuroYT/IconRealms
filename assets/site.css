@@ -384,6 +384,11 @@ input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; accent-color:
 .mode-card p { color: var(--muted); font-size: 14px; margin: 0; flex: 1; }
 .mode-tag { align-self: flex-start; background: var(--panel-3); color: var(--muted); }
 .mode-tag.live { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.mode-tag.maintenance { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #f59e0b; }
+.gamemode-admin-list { display: grid; gap: 12px; }
+.gamemode-admin-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; padding: 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; }
+.gamemode-admin-head, .gamemode-admin-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gamemode-admin-head small { color: var(--muted); margin-left: auto; }
 .mode-open { margin-top: 10px; color: var(--accent); font-size: 14px; font-weight: 600; }
 .tracker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .tracker-hero { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 22px; }

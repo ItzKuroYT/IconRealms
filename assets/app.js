@@ -44,6 +44,7 @@ async function loadState() {
   try {
     const res = await fetch(apiUrl("/api/state"), { credentials: "include" });
     if (res.ok) state = await res.json();
+    if (Array.isArray(state.gamemodes)) config.gamemodes = state.gamemodes;
   } catch {
     state.threads = [];
   }
@@ -445,10 +446,18 @@ function home() {
   `;
 }
 
+function modeStatus(mode) {
+  return mode.status || (/released|live|open/i.test(mode.tag || "") ? "released" : "development");
+}
+
+function modeTagClass(mode) {
+  return { released: "live", maintenance: "maintenance" }[modeStatus(mode)] || "";
+}
+
 function modeCard(mode) {
-  const released = /released|live|open/i.test(mode.tag || "");
+  const released = modeStatus(mode) === "released";
   return `<a class="panel mode-card" href="${pageUrl("gamemodes")}?mode=${encodeURIComponent(mode.id || slug(mode.name))}">
-    <span class="mode-tag ${released ? "live" : ""}">${escapeHtml(mode.tag)}</span>
+    <span class="mode-tag ${modeTagClass(mode)}">${escapeHtml(mode.tag)}</span>
     <h3>${escapeHtml(mode.name)}</h3>
     <p>${escapeHtml(mode.description)}</p>
     <span class="mode-open">${released ? "View live tracker" : "View details"} &rarr;</span>
@@ -616,8 +625,9 @@ function gamemodeTracker(modeId) {
   const pingId = online ? "" : (mode.id || slug(mode.name));
   return `
     <section class="section-head">
-      <p class="kicker">${escapeHtml(mode.tag)}</p>
+      <p class="kicker"><span class="mode-tag ${modeTagClass(mode)}">${escapeHtml(mode.tag)}</span></p>
       <h1>${escapeHtml(mode.name)} Tracker</h1>
+      ${modeStatus(mode) === "maintenance" ? `<p class="admin-note">This server is in maintenance right now. Check back soon.</p>` : ""}
       <p>${escapeHtml(mode.description)}</p>
     </section>
     <section class="tracker-grid">
@@ -625,7 +635,7 @@ function gamemodeTracker(modeId) {
         <div>
           <p class="kicker" data-ping-kicker>${online ? "Server Online" : "Server Offline"}</p>
           <h2>${escapeHtml(tracker?.name || mode.serverName || mode.name)}</h2>
-          <button class="copy-ip" type="button" data-copy-ip="${escapeHtml(tracker?.ip || mode.ip || config.brand.serverAddress)}">${escapeHtml(tracker?.ip || mode.ip || config.brand.serverAddress)}</button>
+          <button class="copy-ip" type="button" data-copy-ip="${escapeHtml(mode.address || mode.ip || tracker?.ip || config.brand.serverAddress)}">${escapeHtml(mode.address || mode.ip || tracker?.ip || config.brand.serverAddress)}</button>
         </div>
         <div class="status-dot ${online ? "online" : ""}" data-ping-dot>${online ? "Online" : "Offline"}</div>
       </article>
@@ -975,6 +985,7 @@ function admin() {
           ${(supporterData.customers || []).map((name) => `<button class="btn secondary" data-remove-supporter="${escapeHtml(name)}">Remove ${escapeHtml(name)}</button>`).join("")}
         </div>
       </article>
+      ${adminGamemodesCard()}
       <article class="panel admin-card admin-card-wide ad-admin-card">
         <h2>Ad Campaigns</h2>
         <p class="admin-note">Ads appear occasionally in a corner of the website. Visitors can close each one after the delay you set.</p>
@@ -1018,6 +1029,58 @@ function admin() {
       </article>
     </section>
   `;
+}
+
+function adminGamemodesCard() {
+  const statusOptions = (selected) => [["released", "Released"], ["development", "In Development"], ["maintenance", "Maintenance"]]
+    .map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`).join("");
+  const fields = (mode = {}) => `
+    <input name="name" placeholder="Name, ex: IconGens" value="${escapeHtml(mode.name || "")}" required>
+    <input name="serverName" placeholder="Server name (as IconStats reports it)" value="${escapeHtml(mode.serverName || "")}">
+    <input name="ip" placeholder="IP / hostname, ex: icongens.pulsedmc.net" value="${escapeHtml(mode.ip || "")}">
+    <input name="port" type="number" min="1" max="65535" placeholder="Port (blank = default / SRV)" value="${escapeHtml(mode.port || "")}">
+    <select name="status">${statusOptions(modeStatus(mode))}</select>
+    <input name="description" placeholder="Short description" value="${escapeHtml(mode.description || "")}">`;
+  const modes = config.gamemodes || [];
+  return `
+    <article class="panel admin-card admin-card-wide gamemode-admin-card">
+      <h2>Gamemodes</h2>
+      <p class="admin-note">Shown on the home page, the Gamemodes page and the store. Leave the port blank unless the server is not on 25565 (SRV records still work when it's blank).</p>
+      <div class="admin-list gamemode-admin-list">
+        ${modes.length ? modes.map((mode, index) => `
+          <form class="gamemode-admin-form" data-gamemode-form="${escapeHtml(mode.id)}">
+            <div class="gamemode-admin-head">
+              <strong>${escapeHtml(mode.name)}</strong>
+              <span class="mode-tag ${modeTagClass(mode)}">${escapeHtml(mode.tag)}</span>
+              <small>ID: ${escapeHtml(mode.id)}</small>
+            </div>
+            ${fields(mode)}
+            <div class="gamemode-admin-actions">
+              <button class="btn">Save</button>
+              <button class="btn secondary" type="button" data-gamemode-move="up" data-gamemode-id="${escapeHtml(mode.id)}" ${index === 0 ? "disabled" : ""}>Move up</button>
+              <button class="btn secondary" type="button" data-gamemode-move="down" data-gamemode-id="${escapeHtml(mode.id)}" ${index === modes.length - 1 ? "disabled" : ""}>Move down</button>
+              <button class="btn danger" type="button" data-gamemode-delete="${escapeHtml(mode.id)}" data-gamemode-name="${escapeHtml(mode.name)}">Remove</button>
+            </div>
+          </form>`).join("") : `<p class="admin-note">No gamemodes yet.</p>`}
+      </div>
+      <h3>Add gamemode</h3>
+      <form class="gamemode-admin-form" id="gamemodeCreateForm">
+        <input name="id" placeholder="ID for links/store, ex: iconkits (can't be changed later)" pattern="[A-Za-z0-9_-]{2,32}">
+        ${fields({ status: "development" })}
+        <div class="gamemode-admin-actions"><button class="btn">Add Gamemode</button></div>
+      </form>
+    </article>`;
+}
+
+function gamemodeFormBody(form) {
+  return {
+    name: form.name.value,
+    serverName: form.serverName.value,
+    ip: form.ip.value,
+    port: form.port.value,
+    status: form.status.value,
+    description: form.description.value
+  };
 }
 
 function privacy() {
@@ -1105,6 +1168,22 @@ function bindPageActions() {
     enabled: form.enabled.checked
   }));
 
+  bindForm("gamemodeCreateForm", "/api/admin/gamemodes", () => location.reload(), (form) => ({ action: "create", id: form.id.value, ...gamemodeFormBody(form) }));
+  document.querySelectorAll("[data-gamemode-form]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const result = await api("/api/admin/gamemodes", { action: "update", id: form.dataset.gamemodeForm, ...gamemodeFormBody(form) }, "PATCH");
+    if (result.ok) return location.reload();
+    alert(result.error || "Could not save gamemode.");
+  }));
+  document.querySelectorAll("[data-gamemode-move]").forEach((button) => button.addEventListener("click", async () => {
+    await api("/api/admin/gamemodes", { action: "move", id: button.dataset.gamemodeId, direction: button.dataset.gamemodeMove }, "PATCH");
+    location.reload();
+  }));
+  document.querySelectorAll("[data-gamemode-delete]").forEach((button) => button.addEventListener("click", async () => {
+    if (!confirm(`Remove ${button.dataset.gamemodeName}? Store packages for this gamemode will stop showing until you add it back with the same ID.`)) return;
+    await api("/api/admin/gamemodes", { action: "delete", id: button.dataset.gamemodeDelete }, "DELETE");
+    location.reload();
+  }));
   document.getElementById("logoutBtn")?.addEventListener("click", async () => {
     await api("/api/auth/logout", {});
     location.href = pageUrl("home");
