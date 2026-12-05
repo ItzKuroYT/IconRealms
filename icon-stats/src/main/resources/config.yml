@@ -1,0 +1,68 @@
+# IconStats runs on each SUB server (IconGens, IconDupe, IconMinez, ...).
+# It sends this server's live stats (players, TPS, MSPT, memory, uptime, crashes) and every
+# online player's stats to the website, where they show on the gamemode tracker and player profiles.
+# The HUB runs IconRegister instead. Don't run IconRegister on a sub server alongside IconStats
+# (or set heartbeat-enabled: false in its config), or the two will report the same server twice.
+
+website-url: "https://iconrealms.net"
+# PLUGIN_SHARED_SECRET from /etc/iconrealms.env on the web server (same secret as IconRegister/IconStore).
+shared-secret: "change-me"
+request-timeout-seconds: 10
+
+# server-id must match the gamemode id on the website: icongens, icondupe, iconminez, iconkits, icongamez
+server-id: "icongens"
+server-name: "IconGens"
+server-ip: "icongens.pulsedmc.net"
+
+# How often to send stats (seconds, minimum 10).
+interval-seconds: 30
+
+# Built-in stats read from vanilla statistics (no other plugin needed). Set any to false to hide it.
+builtin-stats:
+  kills: true        # player kills
+  deaths: true
+  kdr: true          # kills / deaths
+  mobKills: true
+  playtime: true     # e.g. "3d 4h 12m"
+  firstJoined: true  # date the player first joined this server
+
+# Extra stats from PlaceholderAPI: <stat key>: "<placeholder>".
+# The key is what the website shows (see profileStats in the website's config.js).
+# Placeholders that don't resolve on this server are skipped, so it's safe to leave unused ones.
+# The defaults below are IconGens (GenCore); clear or replace them on other gamemodes.
+placeholders:
+  prestige: "gencore_prestige"
+  multiplier: "gencore_multiplier_effective"
+  balance: "gencore_balance_formatted"
+  genSlots: "gencore_genslots_max"
+  credits: "gencore_credits"
+  ac: "gencore_ac"
+  fc: "gencore_fc"
+  mc: "gencore_mc"
+
+# Rank shown next to players on the website tracker.
+rank-placeholder: "%vault_group%"
+rank-permissions:
+  "Owner": "group.owner"
+  "Manager": "group.manager"
+  "Lead Developer": "group.leaddeveloper"
+  "Developer": "group.developer"
+  "Lead Builder": "group.leadbuilder"
+  "Builder": "group.builder"
+  "Sr Admin": "group.sradmin"
+  "Admin": "group.admin"
+  "Jr Admin": "group.jradmin"
+  "Sr Mod": "group.srmod"
+  "Mod": "group.mod"
+  "Jr Mod": "group.jrmod"
+  "Helper": "group.helper"
+  "Trainee": "group.trainee"
+  "Iconic": "group.iconic"
+  "VIP+": "group.vipplus"
+  "VIP": "group.vip"
+
+messages:
+  stats-header: "&6&l{player}'s {server} stats"
+  stats-line: "&7{label}: &f{value}"
+  stats-none: "&7No stats yet."
+  player-not-found: "&cThat player isn't online on this server."

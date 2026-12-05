@@ -633,6 +633,10 @@ function gamemodeTracker(modeId) {
       ${trackerStat("Uptime", tracker?.uptimeMs ? formatDuration(tracker.uptimeMs) : "Waiting")}
       ${trackerStat("Last Restart", tracker?.lastRestartAt ? formatLongDateTime(tracker.lastRestartAt) : "Unknown")}
       ${trackerStat("Last Crash", tracker?.lastCrashAt ? formatLongDateTime(tracker.lastCrashAt) : "None reported")}
+      ${tracker?.extra?.mspt !== undefined ? trackerStat("MSPT", `${tracker.extra.mspt.toFixed(1)}ms`) : ""}
+      ${tracker?.extra?.memoryMaxMb ? trackerStat("Memory", `${Math.round(tracker.extra.memoryUsedMb || 0)} / ${Math.round(tracker.extra.memoryMaxMb)} MB`) : ""}
+      ${tracker?.extra?.loadedChunks !== undefined ? trackerStat("Chunks / Entities", `${tracker.extra.loadedChunks} / ${tracker.extra.entities ?? 0}`) : ""}
+      ${tracker?.extra?.uniquePlayers ? trackerStat("Unique Players", tracker.extra.uniquePlayers) : ""}
       <details class="panel tracker-players" ${players.length ? "open" : ""}>
         <summary>Players Online (${players.length})</summary>
         <div class="player-list">
@@ -645,7 +649,8 @@ function gamemodeTracker(modeId) {
 
 function trackerFor(mode) {
   const keys = [mode.serverName, mode.ip, mode.name, mode.id].map(slug);
-  return state.servers.find((server) => keys.includes(slug(server.name)) || keys.includes(slug(server.ip)) || keys.includes(slug(server.id)));
+  const matches = state.servers.filter((server) => server.role !== "hub").filter((server) => keys.includes(slug(server.gamemodeId)) || keys.includes(slug(server.name)) || keys.includes(slug(server.ip)) || keys.includes(slug(server.id)));
+  return matches.sort((a, b) => new Date(b.lastHeartbeatAt || 0) - new Date(a.lastHeartbeatAt || 0))[0];
 }
 
 function trackerStat(label, value) {

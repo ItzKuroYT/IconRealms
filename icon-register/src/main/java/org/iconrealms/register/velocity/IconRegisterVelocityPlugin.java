@@ -19,13 +19,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 
-@Plugin(id = "icon-register", name = "icon-register", version = "1.0.0", authors = {"IconRealms"})
+@Plugin(id = "icon-register", name = "icon-register", version = "1.1.0", authors = {"IconRealms"})
 public final class IconRegisterVelocityPlugin {
   private final ProxyServer server;
   private final Logger logger;
@@ -36,6 +38,9 @@ public final class IconRegisterVelocityPlugin {
   private String sharedSecret = System.getenv().getOrDefault("ICON_REGISTER_SHARED_SECRET", "");
   private String serverName = System.getenv().getOrDefault("ICON_REGISTER_SERVER_NAME", "velocity");
   private String serverIp = System.getenv().getOrDefault("ICON_REGISTER_SERVER_IP", serverName);
+  private final Map<String, String> rankPermissions = parseRankPermissions(System.getenv().getOrDefault(
+      "ICON_REGISTER_RANK_PERMISSIONS",
+      "Owner=group.owner,Lead Developer=group.leaddeveloper,Developer=group.developer,Manager=group.manager,Lead Builder=group.leadbuilder,Builder=group.builder,Sr Admin=group.sradmin,Admin=group.admin,Jr Admin=group.jradmin,Sr Mod=group.srmod,Mod=group.mod,Jr Mod=group.jrmod,Helper=group.helper,Trainee=group.trainee,Iconic=group.iconic,VIP+=group.vipplus,VIP=group.vip"));
   private final long startedAtMillis = System.currentTimeMillis();
   private long lastApiPingMs = 0L;
 
@@ -149,9 +154,23 @@ public final class IconRegisterVelocityPlugin {
   }
 
   private String rankFor(Player player) {
-    if (player.getPermissionValue("iconrealms.rank.vipplus") == Tristate.TRUE) return "VIP+";
-    if (player.getPermissionValue("iconrealms.rank.vip") == Tristate.TRUE) return "VIP";
+    for (Map.Entry<String, String> entry : rankPermissions.entrySet()) {
+      if (entry.getValue().isBlank()) continue;
+      if (player.getPermissionValue(entry.getValue()) == Tristate.TRUE) return entry.getKey();
+    }
     return "Member";
+  }
+
+  private Map<String, String> parseRankPermissions(String value) {
+    Map<String, String> ranks = new LinkedHashMap<>();
+    for (String part : value.split(",")) {
+      int equals = part.indexOf("=");
+      if (equals <= 0) continue;
+      String rank = part.substring(0, equals).trim();
+      String permission = part.substring(equals + 1).trim().toLowerCase(Locale.ROOT);
+      if (!rank.isBlank()) ranks.put(rank, permission);
+    }
+    return ranks;
   }
 
   private boolean configured() {

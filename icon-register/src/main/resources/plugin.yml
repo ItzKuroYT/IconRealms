@@ -1,8 +1,11 @@
 name: icon-register
 main: org.iconrealms.register.IconRegisterPlugin
-version: 1.0.0
+version: ${project.version}
 api-version: "1.20"
 author: IconRealms
+description: Website account registration for the IconRealms hub.
+website: https://iconrealms.net
+softdepend: [Vault, PlaceholderAPI, LuckPerms]
 commands:
   register:
     description: Register your IconRealms website account.
@@ -10,7 +13,7 @@ commands:
     permission: iconregister.use
   iconregister:
     description: Manage the IconRealms registration plugin.
-    usage: /iconregister reload
+    usage: /iconregister <reload|status>
     permission: iconregister.admin
 permissions:
   iconregister.use:

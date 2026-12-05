@@ -1,0 +1,22 @@
+name: IconStats
+main: org.iconrealms.stats.IconStatsPlugin
+version: ${project.version}
+api-version: "1.20"
+author: IconRealms
+description: Sends server and player stats from IconRealms sub servers to iconrealms.net.
+website: https://iconrealms.net/gamemodes/
+softdepend: [PlaceholderAPI, Vault, LuckPerms]
+commands:
+  iconstats:
+    description: IconStats admin commands.
+    usage: /iconstats <status|push|reload>
+    permission: iconstats.admin
+  stats:
+    description: Show your stats on this server.
+    usage: /stats [player]
+    permission: iconstats.stats
+permissions:
+  iconstats.admin:
+    default: op
+  iconstats.stats:
+    default: true

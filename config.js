@@ -147,13 +147,16 @@ const IconRealmsConfig = {
     { key: "balance", label: "Balance", gamemodeId: "icongens" },
     { key: "genSlots", label: "Gen Slots", gamemodeId: "icongens" },
     { key: "credits", label: "Credits", gamemodeId: "icongens" },
-    { key: "kills", label: "Kills", gamemodeId: "icongens" },
-    { key: "deaths", label: "Deaths", gamemodeId: "icongens" },
     { key: "ac", label: "AC", gamemodeId: "icongens" },
     { key: "fc", label: "FC", gamemodeId: "icongens" },
     { key: "mc", label: "MC", gamemodeId: "icongens" },
-    { key: "kills", label: "Kills", gamemodeId: "iconminez" },
-    { key: "deaths", label: "Deaths", gamemodeId: "iconminez" }
+    // Stats without a gamemodeId show for every gamemode (sent by the IconStats plugin on each sub server).
+    { key: "kills", label: "Kills" },
+    { key: "deaths", label: "Deaths" },
+    { key: "kdr", label: "K/D" },
+    { key: "mobKills", label: "Mob Kills" },
+    { key: "playtime", label: "Playtime" },
+    { key: "firstJoined", label: "First Joined" }
 
   ],
   staffRanks: [

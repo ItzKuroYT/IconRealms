@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,12 +18,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Properties;
 import org.bukkit.ChatColor;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -50,6 +54,9 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
       getCommand("iconregister").setExecutor(this);
     }
     restartHeartbeat();
+    if (getConfig().isConfigurationSection("player-stats")) {
+      getLogger().info("player-stats in this config is no longer used: per-server player stats are sent by the IconStats plugin on each sub server.");
+    }
   }
 
   @Override
@@ -87,17 +94,32 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
     }
 
     player.sendMessage(ChatColor.GRAY + "Registering your IconRealms website account...");
-    getServer().getScheduler().runTaskAsynchronously(this, () -> register(player, email, password));
+    String rank = rankFor(player);
+    getServer().getScheduler().runTaskAsynchronously(this, () -> register(player, email, password, rank));
     return true;
   }
 
   private boolean handleAdminCommand(CommandSender sender, String[] args) {
-    if (args.length != 1 || !"reload".equalsIgnoreCase(args[0])) {
-      sender.sendMessage(ChatColor.YELLOW + "Usage: /iconregister reload");
-      return true;
-    }
     if (!sender.hasPermission("iconregister.admin")) {
       sender.sendMessage(ChatColor.RED + "You do not have permission to use this command.");
+      return true;
+    }
+    String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+    if ("status".equals(sub)) {
+      boolean configured = !trimSlash(getConfig().getString("website-url", "")).isBlank()
+          && !getConfig().getString("shared-secret", "").isBlank()
+          && !"change-me".equals(getConfig().getString("shared-secret", ""));
+      sender.sendMessage(ChatColor.GOLD + "IconRegister " + getDescription().getVersion());
+      sender.sendMessage(ChatColor.GRAY + "Website: " + ChatColor.WHITE + getConfig().getString("website-url", ""));
+      sender.sendMessage(ChatColor.GRAY + "Configured: " + (configured ? ChatColor.GREEN + "yes" : ChatColor.RED + "no (set shared-secret)"));
+      sender.sendMessage(ChatColor.GRAY + "Server: " + ChatColor.WHITE + getConfig().getString("server-name", "Hub")
+          + ChatColor.GRAY + " (id " + getConfig().getString("server-id", "hub") + ")");
+      sender.sendMessage(ChatColor.GRAY + "Heartbeat: " + ChatColor.WHITE + (getConfig().getBoolean("heartbeat-enabled", true) ? "on" : "off")
+          + ChatColor.GRAY + ", last API ping " + ChatColor.WHITE + lastApiPingMs + "ms");
+      return true;
+    }
+    if (!"reload".equals(sub)) {
+      sender.sendMessage(ChatColor.YELLOW + "Usage: /iconregister <reload|status>");
       return true;
     }
     reloadConfig();
@@ -105,8 +127,8 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
         .connectTimeout(Duration.ofSeconds(getConfig().getInt("request-timeout-seconds", 10)))
         .build();
     restartHeartbeat();
-    sender.sendMessage(ChatColor.GREEN + "icon-register config reloaded.");
-    getServer().getScheduler().runTaskAsynchronously(this, this::sendHeartbeat);
+    sender.sendMessage(ChatColor.GREEN + "IconRegister config reloaded.");
+    queueHeartbeat();
     return true;
   }
 
@@ -115,11 +137,10 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
       getServer().getScheduler().cancelTask(heartbeatTask);
     }
     long period = Math.max(10, getConfig().getInt("heartbeat-seconds", 30)) * 20L;
-    heartbeatTask = getServer().getScheduler().scheduleSyncRepeatingTask(this, () ->
-        getServer().getScheduler().runTaskAsynchronously(this, this::sendHeartbeat), 20L, period);
+    heartbeatTask = getServer().getScheduler().scheduleSyncRepeatingTask(this, this::queueHeartbeat, 20L, period);
   }
 
-  private void register(Player player, String email, String password) {
+  private void register(Player player, String email, String password, String rank) {
     String websiteUrl = trimSlash(getConfig().getString("website-url", ""));
     String secret = getConfig().getString("shared-secret", "");
     if (websiteUrl.isBlank() || secret.isBlank() || "change-me".equals(secret)) {
@@ -132,7 +153,7 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
     payload.put("uuid", player.getUniqueId().toString());
     payload.put("email", email);
     payload.put("password", password);
-    payload.put("rank", rankFor(player));
+    payload.put("rank", rank);
 
     HttpRequest request = HttpRequest.newBuilder()
         .uri(URI.create(websiteUrl + "/api/plugin/register"))
@@ -163,11 +184,18 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
     getServer().getScheduler().runTask(this, () -> player.sendMessage(message));
   }
 
-  private void sendHeartbeat() {
+  private void queueHeartbeat() {
+    Map<String, Object> payload = heartbeatPayload();
+    if (payload.isEmpty()) return;
+    getServer().getScheduler().runTaskAsynchronously(this, () -> sendHeartbeat(payload));
+  }
+
+  private Map<String, Object> heartbeatPayload() {
+    if (!getConfig().getBoolean("heartbeat-enabled", true)) return Map.of();
     String websiteUrl = trimSlash(getConfig().getString("website-url", ""));
     String secret = getConfig().getString("shared-secret", "");
     if (websiteUrl.isBlank() || secret.isBlank() || "change-me".equals(secret)) {
-      return;
+      return Map.of();
     }
 
     List<Map<String, Object>> players = new ArrayList<>();
@@ -193,10 +221,26 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
     metrics.put("lastCrashAt", lastCrashAt);
 
     Map<String, Object> payload = new HashMap<>();
-    payload.put("serverName", getConfig().getString("server-name", "server"));
-    payload.put("serverIp", getConfig().getString("server-ip", getConfig().getString("server-name", "server")));
+    payload.put("serverName", getConfig().getString("server-name", "Hub"));
+    payload.put("serverId", getConfig().getString("server-id", "hub"));
+    payload.put("role", "hub");
+    payload.put("serverIp", getConfig().getString("server-ip", "play.iconrealms.net"));
     payload.put("players", players);
     payload.put("metrics", metrics);
+    return payload;
+  }
+
+  private void sendHeartbeat() {
+    Map<String, Object> payload = heartbeatPayload();
+    if (!payload.isEmpty()) sendHeartbeat(payload);
+  }
+
+  private void sendHeartbeat(Map<String, Object> payload) {
+    String websiteUrl = trimSlash(getConfig().getString("website-url", ""));
+    String secret = getConfig().getString("shared-secret", "");
+    if (websiteUrl.isBlank() || secret.isBlank() || "change-me".equals(secret)) {
+      return;
+    }
 
     HttpRequest request = HttpRequest.newBuilder()
         .uri(URI.create(websiteUrl + "/api/plugin/heartbeat"))
@@ -218,14 +262,86 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
   }
 
   private String rankFor(Player player) {
-    if (getConfig().isConfigurationSection("rank-permissions")) {
-      for (String rank : getConfig().getConfigurationSection("rank-permissions").getKeys(false)) {
-        String permission = getConfig().getString("rank-permissions." + rank, "");
-        if (permission == null || permission.isBlank()) continue;
-        if (player.hasPermission(permission)) return rank;
-      }
+    List<String> sources = getConfig().getStringList("rank-sources");
+    if (sources.isEmpty()) sources = List.of("vault_group", "placeholder", "permissions");
+    for (String source : sources) {
+      String rank = switch (source.toLowerCase(Locale.ROOT)) {
+        case "vault", "vault_group", "vaultgroup" -> rankFromVault(player);
+        case "placeholder", "placeholderapi", "papi" -> rankFromPlaceholder(player);
+        case "permissions", "permission" -> rankFromPermissions(player);
+        default -> "";
+      };
+      if (!rank.isBlank()) return rank;
     }
     return "Member";
+  }
+
+  private String rankFromPermissions(Player player) {
+    if (getConfig().isConfigurationSection("rank-permissions")) {
+      List<String> ranks = getConfig().getStringList("rank-order");
+      if (ranks.isEmpty()) ranks = new ArrayList<>(getConfig().getConfigurationSection("rank-permissions").getKeys(false));
+      for (String rank : ranks) {
+        String permission = getConfig().getString("rank-permissions." + rank, "");
+        if (permission == null || permission.isBlank()) continue;
+        if (player.hasPermission(permission)) return displayRank(rank);
+      }
+    }
+    return "";
+  }
+
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private String rankFromVault(Player player) {
+    try {
+      Class permissionClass = Class.forName("net.milkbowl.vault.permission.Permission");
+      RegisteredServiceProvider provider = getServer().getServicesManager().getRegistration(permissionClass);
+      if (provider == null || provider.getProvider() == null) return "";
+      Method method = provider.getProvider().getClass().getMethod("getPrimaryGroup", Player.class);
+      Object group = method.invoke(provider.getProvider(), player);
+      return displayRank(String.valueOf(group == null ? "" : group));
+    } catch (ReflectiveOperationException | LinkageError exception) {
+      return "";
+    }
+  }
+
+  private String rankFromPlaceholder(Player player) {
+    String placeholder = getConfig().getString("rank-placeholder", "%vault_group%");
+    String value = placeholderValue(player, placeholder);
+    if (value.isBlank() || value.equals(placeholder)) return "";
+    return displayRank(value);
+  }
+
+  private String displayRank(String raw) {
+    if (raw == null || raw.isBlank()) return "";
+    String clean = raw.trim();
+    List<String> rankOrder = getConfig().getStringList("rank-order");
+    for (String rank : rankOrder) {
+      if (normalizeRankKey(rank).equals(normalizeRankKey(clean))) return rank;
+    }
+    if (getConfig().isConfigurationSection("rank-groups")) {
+      String mapped = getConfig().getString("rank-groups." + normalizeRankKey(clean), "");
+      if (mapped != null && !mapped.isBlank()) return mapped;
+    }
+    return clean;
+  }
+
+  private String normalizeRankKey(String value) {
+    return String.valueOf(value == null ? "" : value).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]", "");
+  }
+
+  private String placeholderValue(Player player, String placeholder) {
+    String wrapped = wrapPlaceholder(placeholder);
+    try {
+      Object value = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders((OfflinePlayer) player, wrapped);
+      return String.valueOf(value == null ? "" : value).trim();
+    } catch (LinkageError exception) {
+      return "";
+    }
+  }
+
+  private String wrapPlaceholder(String placeholder) {
+    String clean = String.valueOf(placeholder == null ? "" : placeholder).trim();
+    if (clean.isBlank()) return "";
+    return clean.startsWith("%") && clean.endsWith("%") ? clean : "%" + clean + "%";
   }
 
   private int pingFor(Player player) {
@@ -270,7 +386,7 @@ public final class IconRegisterPlugin extends JavaPlugin implements CommandExecu
     properties.setProperty("clean-stop", Boolean.toString(cleanStop));
     properties.setProperty("started-at", Instant.ofEpochMilli(startedAtMillis).toString());
     try (FileOutputStream output = new FileOutputStream(runtimeStateFile())) {
-      properties.store(output, "icon-register runtime state");
+      properties.store(output, "IconRegister runtime state");
     } catch (IOException exception) {
       getLogger().fine("Could not write runtime state: " + exception.getMessage());
     }
