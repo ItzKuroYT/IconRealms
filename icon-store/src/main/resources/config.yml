@@ -1,0 +1,27 @@
+# IconStore - delivers purchases from https://iconrealms.net/store/
+# After editing, run /iconstore reload
+
+# Website the store runs on (no trailing slash).
+website-url: "https://iconrealms.net"
+
+# Must match PLUGIN_SHARED_SECRET on the website server (same secret as IconRegister).
+shared-secret: "change-me"
+
+# Which store this server delivers. Must be the gamemode id from the website:
+# icongens, iconminez, iconkits, icondupe, icongamez
+server-id: "icongens"
+
+# How often to ask the website for new purchases (seconds). Minimum 10.
+poll-seconds: 30
+
+# When a player joins, check for their purchases after this many seconds.
+join-check-delay-seconds: 4
+
+# Ticks to wait between commands so big packages don't lag the server.
+ticks-between-commands: 2
+
+# Broadcast-free by default. Message sent to the player after their items are delivered ("" to disable).
+delivered-message: "&a&lSTORE &7Your purchase has been delivered. Thank you for supporting &dIconRealms&7!"
+
+# Log every command that is run to the console.
+log-commands: true

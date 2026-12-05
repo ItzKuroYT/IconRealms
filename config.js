@@ -1,14 +1,15 @@
 const IconRealmsConfig = {
   brand: {
     name: "IconRealms",
-    serverAddress: "icongen.minehut.gg",
+    serverAddress: "play.iconrealms.net",
     minecraftVersion: "1.20+",
     siteUrl: "https://iconrealms.net",
-    tagline: "A Minecraft server network with custom gens, box PvP, kits and survival gamemodes.",
+    tagline: "A Minecraft server network with custom gens, box PvP, kits and dupe survival. Join at play.iconrealms.net.",
     logo: "assets/logo.png",
     favicon: "assets/favicon-32.png",
     lightBanner: "assets/banner-light.webp",
     darkBanner: "assets/banner-dark.webp",
+    // Old Tebex store, no longer linked (the website has its own store now).
     tebexUrl: "https://icongens.tebex.io"
   },
   api: {
@@ -104,8 +105,8 @@ const IconRealmsConfig = {
       name: "IconGens",
       tag: "Released",
       description: "Farming and gens.",
-      serverName: "icongen.minehut.gg",
-      ip: "icongen.minehut.gg"
+      serverName: "IconGens",
+      ip: "icongens.pulsedmc.net"
     },
     {
       id: "iconminez",
@@ -124,12 +125,12 @@ const IconRealmsConfig = {
       ip: "play.iconrealms.net"
     },
     {
-      id: "iconsmp",
-      name: "IconSmp",
+      id: "icondupe",
+      name: "IconDupe",
       tag: "In planning",
-      description: "Minecraft survival server.",
-      serverName: "IconSmp",
-      ip: "play.iconrealms.net"
+      description: "Survival where duping is part of the game.",
+      serverName: "IconDupe",
+      ip: "icondupe.pulsedmc.net"
     },
     {
       id: "icongamez",
@@ -197,9 +198,9 @@ const IconRealmsConfig = {
     { id: "newsletter", categoryId: "news", name: "Newsletter", description: "Website news posts shown on the News page", locked: true },
     { id: "rules", categoryId: "news", name: "Rules", description: "Server and community rules", locked: true },
     { id: "icongens", categoryId: "gamemodes", name: "IconGens", description: "Farming and gens discussion", locked: false },
-    { id: "iconminez", categoryId: "gamemodes", name: "iconminez", description: "BoxPVP and mining", locked: false },
+    { id: "iconminez", categoryId: "gamemodes", name: "IconMinez", description: "BoxPVP and mining", locked: false },
     { id: "iconkits", categoryId: "gamemodes", name: "IconKits", description: "Randomkit PvP", locked: false },
-    { id: "iconsmp", categoryId: "gamemodes", name: "IconSmp", description: "Survival server", locked: false },
+    { id: "icondupe", categoryId: "gamemodes", name: "IconDupe", description: "Dupe survival discussion", locked: false },
     { id: "icongamez", categoryId: "gamemodes", name: "IconGamez", description: "Minigames concept planning", locked: false },
     { id: "general", categoryId: "community", name: "General", description: "Talk about anything server related", locked: false },
     { id: "media", categoryId: "community", name: "Media", description: "Share your IconRealms media", locked: false },

@@ -125,6 +125,7 @@ function renderLayout() {
         <div class="footer-col">
           <h3>Account</h3>
           ${state.user ? `<a href="${pageUrl("profile")}">My profile</a>` : `<a href="${pageUrl("login")}">Log in</a><a href="${pageUrl("signup")}">Create account</a>`}
+          <a href="${pageUrl("terms")}">Terms of sale</a>
           <a href="${pageUrl("privacy")}">Privacy policy</a>
         </div>
       </div>
@@ -399,9 +400,11 @@ function setBanner() {
 }
 
 function renderPage() {
-  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy, notfound };
+  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy, notfound, store, terms };
   document.getElementById("pageContent").innerHTML = (views[page] || home)();
   bindPageActions();
+  if (page === "store") renderStore();
+  if (page === "admin" && state.user?.isAdmin) renderAdminStore();
   loadServerStatus();
 }
 
@@ -890,6 +893,7 @@ function admin() {
   const monthPick = state.staffOfMonth;
   return `
     <section class="section-head"><h1>Admin console</h1></section>
+    <section class="panel admin-card admin-store" id="adminStoreRoot"><h2>Store</h2><p class="admin-note">Loading store…</p></section>
     <section class="admin-grid admin-console">
       <article class="panel admin-card">
         <h2>Staff Page</h2>
@@ -1249,7 +1253,7 @@ function bindForm(id, url, success, serialize) {
   });
 }
 
-async function api(url, body, method = "POST", retriedIndexRoute = false) {
+async function api(url, body, method = "POST") {
   let res;
   try {
     res = await fetch(apiUrl(url), {
@@ -1263,11 +1267,6 @@ async function api(url, body, method = "POST", retriedIndexRoute = false) {
   }
   const text = await res.text();
   const json = text ? parseJson(text) : {};
-  if (!res.ok && !retriedIndexRoute && url.startsWith("/api/") && !url.startsWith("/api/index")) {
-    const indexUrl = `/api/index?path=${encodeURIComponent(url.replace(/^\/api\/?/, ""))}`;
-    const retry = await api(indexUrl, body, method, true);
-    if (retry.ok || retry.error !== "API route not found.") return retry;
-  }
   return {
     ok: res.ok,
     error: json.error || (!res.ok ? text.slice(0, 180) || `Request failed (${res.status})` : undefined),
@@ -1433,7 +1432,9 @@ function directTrail() {
     staff: "Staff",
     profile: "Profile",
     admin: "Admin",
-    privacy: "Privacy"
+    privacy: "Privacy",
+    store: "Store",
+    terms: "Terms of Sale"
   };
   const parts = [`<a href="${pageUrl("home")}">Home</a>`];
   if (page !== "home") parts.push(`<span>/</span><a href="${pageUrl(page)}">${labels[page] || page}</a>`);
@@ -1555,7 +1556,8 @@ function pageUrl(name) {
     profile: "profile/",
     admin: "admin/",
     privacy: "privacy/",
-    store: "store/"
+    store: "store/",
+    terms: "terms/"
   };
   return routes[name] || "./";
 }
@@ -1598,4 +1600,398 @@ function escapeHtml(value) {
 
 function escapeAttribute(value) {
   return escapeHtml(value);
+}
+
+
+// ===================== Store =====================
+let storeData = null;
+let storeRequest = null;
+let activeServer = "";
+let stripeJsPromise = null;
+let activeCheckout = null;
+
+function money(cents) {
+  return `$${(Number(cents || 0) / 100).toFixed(2)}`;
+}
+
+function store() {
+  return `
+    <section class="section-head store-head">
+      <div>
+        <h1>Store</h1>
+        <p>Ranks, keys and perks for every ${escapeHtml(config.brand.name)} server. Delivered in-game automatically.</p>
+      </div>
+      ${state.user ? `<div class="store-buyer"><img src="${avatar(state.user.username, 40)}" alt="" width="36" height="36"><span><small>Buying for</small><strong>${escapeHtml(state.user.username)}</strong></span></div>` : ""}
+    </section>
+    <div id="storeNotice"></div>
+    <div id="storeRoot"><article class="panel composer"><p>Loading store…</p></article></div>
+  `;
+}
+
+async function renderStore() {
+  const root = document.getElementById("storeRoot");
+  if (!root) return;
+  storeRequest ||= fetch(apiUrl("/api/store/products"), { credentials: "include" }).then((res) => res.json()).catch(() => null);
+  storeData = await storeRequest;
+  if (!document.getElementById("storeRoot")) return;
+  handleCheckoutReturn();
+  if (!storeData?.products) {
+    root.innerHTML = `<article class="panel composer"><p>The store could not be loaded. Please refresh the page.</p></article>`;
+    return;
+  }
+  const servers = storeData.servers.filter((server) => storeData.products.some((p) => p.serverId === server.id));
+  if (!servers.length) {
+    root.innerHTML = `<article class="panel composer store-empty"><h2>The store is opening soon</h2><p>Packages haven't been added yet. Check back shortly.</p></article>`;
+    return;
+  }
+  const requested = new URLSearchParams(location.search).get("server");
+  if (!servers.some((server) => server.id === activeServer)) activeServer = servers.some((server) => server.id === requested) ? requested : servers[0].id;
+  const products = storeData.products.filter((p) => p.serverId === activeServer);
+  const categories = [...new Set(products.map((p) => p.category || ""))];
+  root.innerHTML = `
+    ${state.user ? "" : `
+      <article class="panel store-login">
+        <div><strong>You need an account to buy.</strong><p>Join <code>${escapeHtml(config.brand.serverAddress)}</code>, run <code>/register &lt;email&gt; &lt;password&gt;</code>, then log in here. Purchases go to that Minecraft account.</p></div>
+        <a class="btn" href="${pageUrl("login")}">Log in</a>
+      </article>`}
+    <div class="store-tabs" role="tablist">
+      ${servers.map((server) => `<button type="button" role="tab" class="${server.id === activeServer ? "active" : ""}" data-store-server="${escapeAttribute(server.id)}" aria-selected="${server.id === activeServer}">${escapeHtml(server.name)}</button>`).join("")}
+    </div>
+    ${categories.map((category) => `
+      ${category ? `<h2 class="store-category">${escapeHtml(category)}</h2>` : ""}
+      <div class="store-grid">
+        ${products.filter((p) => (p.category || "") === category).map(productCard).join("")}
+      </div>
+    `).join("")}
+    <p class="store-foot">Payments are processed securely by Stripe. By purchasing you agree to our <a href="${pageUrl("terms")}">terms of sale</a>. Items are delivered while you're online on the server you bought for.</p>
+    ${state.user ? `<section class="store-orders" id="storeOrders"></section>` : ""}
+  `;
+  root.querySelectorAll("[data-store-server]").forEach((button) => button.addEventListener("click", () => {
+    activeServer = button.dataset.storeServer;
+    history.replaceState(null, "", `${pageUrl("store")}?server=${encodeURIComponent(activeServer)}`);
+    renderStore();
+  }));
+  root.querySelectorAll("[data-buy]").forEach((button) => button.addEventListener("click", () => openProduct(button.dataset.buy)));
+  if (state.user) loadMyOrders();
+}
+
+function productCard(p) {
+  return `
+    <article class="panel product-card">
+      <div class="product-art">${p.image ? `<img src="${escapeAttribute(p.image)}" alt="" loading="lazy">` : `<span>${escapeHtml((p.name || "?").slice(0, 1))}</span>`}</div>
+      <div class="product-body">
+        <h3>${escapeHtml(p.name)}</h3>
+        <p>${escapeHtml(stripMarks(p.description || ""))}</p>
+      </div>
+      <div class="product-buy">
+        <strong>${money(p.priceCents)}</strong>
+        <button class="btn" type="button" data-buy="${escapeAttribute(p.id)}">Buy</button>
+      </div>
+    </article>
+  `;
+}
+
+function openProduct(productId) {
+  const product = storeData.products.find((p) => p.id === productId);
+  if (!product) return;
+  const server = storeData.servers.find((item) => item.id === product.serverId);
+  const modal = openModal(`
+    <div class="checkout-head">
+      <div><h2>${escapeHtml(product.name)}</h2><p class="muted">${escapeHtml(server?.name || "")} · ${money(product.priceCents)}</p></div>
+      <button class="checkout-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="checkout-mount" id="checkoutMount">
+      ${product.image ? `<img class="product-hero" src="${escapeAttribute(product.image)}" alt="">` : ""}
+      <div class="rich-text">${renderRichText(product.description || "")}</div>
+      ${state.user ? `
+        <div class="checkout-confirm">
+          <p>This will be delivered to <strong>${escapeHtml(state.user.username)}</strong> on <strong>${escapeHtml(server?.name || "the server")}</strong>. Make sure that's your Minecraft account.</p>
+          ${storeData.checkoutEnabled ? `<button class="btn" type="button" id="startCheckout">Continue to payment</button>` : `<p class="message">Checkout is temporarily unavailable.</p>`}
+          <p class="message" id="checkoutError"></p>
+        </div>` : `
+        <div class="checkout-confirm">
+          <p>You need to be registered to buy. Run <code>/register &lt;email&gt; &lt;password&gt;</code> on <code>${escapeHtml(config.brand.serverAddress)}</code>, then log in.</p>
+          <a class="btn" href="${pageUrl("login")}">Log in to buy</a>
+        </div>`}
+    </div>
+    <p class="checkout-foot">Secure payment powered by Stripe. ${escapeHtml(config.brand.name)} never sees your card details.</p>
+  `);
+  modal.querySelector("#startCheckout")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Starting checkout…";
+    const result = await api("/api/store/checkout", { productId });
+    if (!result.ok) {
+      button.disabled = false;
+      button.textContent = "Continue to payment";
+      modal.querySelector("#checkoutError").textContent = result.error || "Checkout could not be started.";
+      return;
+    }
+    await mountCheckout(result);
+  });
+}
+
+function openModal(inner) {
+  closeModal();
+  const overlay = document.createElement("div");
+  overlay.className = "checkout-modal";
+  overlay.id = "checkoutModal";
+  overlay.innerHTML = `<div class="checkout-dialog" role="dialog" aria-modal="true">${inner}</div>`;
+  document.body.appendChild(overlay);
+  document.body.classList.add("modal-open");
+  overlay.querySelector(".checkout-close")?.addEventListener("click", closeModal);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) closeModal(); });
+  document.addEventListener("keydown", modalEscape);
+  return overlay;
+}
+
+function modalEscape(event) {
+  if (event.key === "Escape") closeModal();
+}
+
+function closeModal() {
+  if (activeCheckout) {
+    try { activeCheckout.destroy(); } catch {}
+    activeCheckout = null;
+  }
+  document.getElementById("checkoutModal")?.remove();
+  document.body.classList.remove("modal-open");
+  document.removeEventListener("keydown", modalEscape);
+}
+
+function loadStripeJs() {
+  if (window.Stripe) return Promise.resolve(window.Stripe);
+  stripeJsPromise ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://js.stripe.com/endive/stripe.js";
+    script.async = true;
+    script.onload = () => (window.Stripe ? resolve(window.Stripe) : reject(new Error("Stripe could not load.")));
+    script.onerror = () => {
+      stripeJsPromise = null;
+      reject(new Error("Stripe could not load. Disable script blockers for this site and try again."));
+    };
+    document.head.appendChild(script);
+  });
+  return stripeJsPromise;
+}
+
+async function mountCheckout({ clientSecret, publishableKey }) {
+  const mount = document.getElementById("checkoutMount");
+  if (!mount) return;
+  mount.innerHTML = `<p class="muted">Loading secure payment form…</p>`;
+  try {
+    const StripeCtor = await loadStripeJs();
+    if (!document.getElementById("checkoutMount")) return;
+    const stripe = StripeCtor(publishableKey);
+    const create = (stripe.createEmbeddedCheckoutPage || stripe.initEmbeddedCheckout).bind(stripe);
+    const checkout = await create({ fetchClientSecret: async () => clientSecret });
+    if (!document.getElementById("checkoutMount")) return checkout.destroy();
+    activeCheckout = checkout;
+    mount.innerHTML = "";
+    checkout.mount("#checkoutMount");
+  } catch (error) {
+    mount.innerHTML = `<p class="message">${escapeHtml(error.message || "Payment form failed to load.")}</p>`;
+  }
+}
+
+let checkoutReturnHandled = false;
+async function handleCheckoutReturn() {
+  const params = new URLSearchParams(location.search);
+  const sessionId = params.get("session_id");
+  const notice = document.getElementById("storeNotice");
+  if (!sessionId || params.get("checkout") !== "success" || !notice) return;
+  if (checkoutReturnHandled) return;
+  checkoutReturnHandled = true;
+  notice.innerHTML = `<article class="panel store-success"><p>Confirming your payment…</p></article>`;
+  const result = await api("/api/store/confirm", { sessionId });
+  const box = document.getElementById("storeNotice");
+  if (!box) return;
+  if (result.ok && result.order?.status === "paid") {
+    box.innerHTML = `<article class="panel store-success"><h2>Thanks for your purchase!</h2><p><strong>${escapeHtml(result.order.productName)}</strong> is on its way to <strong>${escapeHtml(result.order.username)}</strong>. It's delivered automatically, usually within a minute, while you're online on that server.</p></article>`;
+  } else {
+    box.innerHTML = `<article class="panel store-success pending"><h2>Payment processing</h2><p>Your payment hasn't been confirmed yet. It will be delivered automatically once it clears. Contact staff on Discord if it doesn't arrive.</p></article>`;
+  }
+  history.replaceState(null, "", pageUrl("store"));
+  loadMyOrders();
+}
+
+async function loadMyOrders() {
+  const box = document.getElementById("storeOrders");
+  if (!box) return;
+  const res = await fetch(apiUrl("/api/store/orders"), { credentials: "include" }).then((r) => r.json()).catch(() => null);
+  if (!res?.orders?.length || !document.getElementById("storeOrders")) return;
+  const servers = Object.fromEntries((storeData?.servers || config.gamemodes).map((server) => [server.id, server.name]));
+  box.innerHTML = `
+    <h2>Your purchases</h2>
+    <div class="panel order-list">
+      ${res.orders.map((order) => `
+        <div class="order-row">
+          <span><strong>${escapeHtml(order.productName)}</strong><small>${escapeHtml(servers[order.serverId] || order.serverId)} · ${formatLongDate(order.createdAt)}</small></span>
+          <span>${money(order.totalCents)}</span>
+          <span class="order-status ${escapeAttribute(order.status)}">${order.status === "paid" ? (order.delivered ? "Delivered" : "Waiting for you in-game") : escapeHtml(order.status)}</span>
+        </div>`).join("")}
+    </div>
+  `;
+}
+
+function terms() {
+  const name = escapeHtml(config.brand.name);
+  return `
+    <article class="panel prose">
+      <h1>Terms of sale &amp; refund policy</h1>
+      <p class="muted">Last updated December 2026</p>
+      <h2>What you're buying</h2>
+      <p>Everything sold on the ${name} store is a digital, in-game item or perk (such as ranks, keys or currency) for the ${name} Minecraft servers. Items have no real-world value and cannot be exchanged for money.</p>
+      <h2>Delivery</h2>
+      <p>Purchases are delivered automatically to the Minecraft account you are logged in with, on the server the package belongs to. Most items need you to be online on that server; they are delivered the next time you join. If something hasn't arrived within an hour of joining, contact staff on our Discord with your order details.</p>
+      <h2>Refunds</h2>
+      <p>Because items are delivered instantly, purchases are generally non-refundable once delivered. If you were charged but did not receive your item, or were charged twice, contact us and we'll fix it or refund you. Opening a chargeback instead of contacting us may result in the purchased items being removed and the account being banned from the store.</p>
+      <h2>Rules</h2>
+      <p>Purchased items can be lost if your account is banned for breaking server rules. Seasonal items may reset when a new season starts. ${name} is not affiliated with Mojang or Microsoft.</p>
+      <h2>Payments</h2>
+      <p>Payments are processed by Stripe. We never see or store your full card details.</p>
+    </article>
+  `;
+}
+
+// ===================== Admin: store editor =====================
+let adminStoreData = null;
+let editingProductId = "";
+
+async function renderAdminStore() {
+  const root = document.getElementById("adminStoreRoot");
+  if (!root) return;
+  const res = await fetch(apiUrl("/api/admin/store"), { credentials: "include" }).then((r) => r.json()).catch(() => null);
+  if (!document.getElementById("adminStoreRoot")) return;
+  if (!res?.ok) {
+    root.innerHTML = `<h2>Store</h2><p class="message">${escapeHtml(res?.error || "Store admin could not load.")}</p>`;
+    return;
+  }
+  adminStoreData = res;
+  const editing = res.products.find((p) => p.id === editingProductId) || null;
+  const serverName = Object.fromEntries(res.servers.map((server) => [server.id, server.name]));
+  root.innerHTML = `
+    <div class="admin-store-head">
+      <h2>Store</h2>
+      <div class="admin-stats">
+        <span><small>Revenue</small><strong>${money(res.stats.revenueCents)}</strong></span>
+        <span><small>Paid orders</small><strong>${res.stats.paidOrders}</strong></span>
+        <span><small>Waiting to deliver</small><strong>${res.stats.pendingDeliveries}</strong></span>
+      </div>
+    </div>
+    ${res.paymentsConfigured ? "" : `<p class="message">Stripe keys are missing on the server, so checkout is disabled.</p>`}
+    <div class="admin-store-cols">
+      <form id="productForm" class="product-form">
+        <h3>${editing ? `Edit “${escapeHtml(editing.name)}”` : "Add a package"}</h3>
+        <input type="hidden" name="id" value="${escapeAttribute(editing?.id || "")}">
+        <label><span>Server</span><select name="serverId">${res.servers.map((server) => `<option value="${escapeAttribute(server.id)}" ${editing?.serverId === server.id ? "selected" : ""}>${escapeHtml(server.name)}</option>`).join("")}</select></label>
+        <div class="form-pair">
+          <label><span>Name</span><input name="name" required maxlength="80" value="${escapeAttribute(editing?.name || "")}" placeholder="VIP Rank"></label>
+          <label><span>Price (USD)</span><input name="price" required inputmode="decimal" value="${editing ? (editing.priceCents / 100).toFixed(2) : ""}" placeholder="9.99"></label>
+        </div>
+        <div class="form-pair">
+          <label><span>Category</span><input name="category" maxlength="40" value="${escapeAttribute(editing?.category || "")}" placeholder="Ranks, Keys, Coins…" list="categoryList"></label>
+          <label><span>Sort order</span><input name="sort" type="number" value="${escapeAttribute(editing?.sort ?? 0)}"></label>
+        </div>
+        <datalist id="categoryList">${[...new Set(res.products.map((p) => p.category).filter(Boolean))].map((c) => `<option value="${escapeAttribute(c)}">`).join("")}</datalist>
+        <label><span>Image URL (optional)</span><input name="image" value="${escapeAttribute(editing?.image || "")}" placeholder="https://…"></label>
+        <label><span>Description</span><textarea name="description" maxlength="1200" placeholder="What the player gets. Supports **bold** and new lines.">${escapeHtml(editing?.description || "")}</textarea></label>
+        <label><span>Commands, one per line (run from console, no slash)</span><textarea name="commands" class="mono" required placeholder="lp user {player} parent add vip&#10;crate give {player} vote 3">${escapeHtml((editing?.commands || []).map((c) => c.command).join("\n"))}</textarea></label>
+        <p class="admin-note">Placeholders: <code>{player}</code> <code>{uuid}</code> <code>{order}</code> <code>{price}</code></p>
+        <label class="inline-check"><input type="checkbox" name="requireOnline" ${editing?.requireOnline === false ? "" : "checked"}> Wait until the player is online before running</label>
+        <label class="inline-check"><input type="checkbox" name="enabled" ${editing?.enabled === false ? "" : "checked"}> Visible in the store</label>
+        <div class="button-row">
+          <button class="btn">${editing ? "Save changes" : "Add package"}</button>
+          ${editing ? `<button class="btn secondary" type="button" id="cancelEdit">Cancel</button>` : ""}
+        </div>
+        <p class="message" id="productMessage"></p>
+      </form>
+      <div class="product-admin-list">
+        <h3>Packages</h3>
+        ${res.servers.map((server) => {
+          const items = res.products.filter((p) => p.serverId === server.id);
+          if (!items.length) return "";
+          return `<h4>${escapeHtml(server.name)}</h4>${items.map((p) => `
+            <div class="admin-row ${p.enabled === false ? "is-off" : ""}">
+              <strong>${escapeHtml(p.name)}<small>${escapeHtml(p.category || "No category")} · ${money(p.priceCents)} · ${p.commands.length} command${p.commands.length === 1 ? "" : "s"}${p.enabled === false ? " · hidden" : ""}</small></strong>
+              <button class="btn secondary small" type="button" data-edit-product="${escapeAttribute(p.id)}">Edit</button>
+              <button class="btn secondary small" type="button" data-toggle-product="${escapeAttribute(p.id)}" data-enabled="${p.enabled === false}">${p.enabled === false ? "Show" : "Hide"}</button>
+              <button class="btn danger small" type="button" data-delete-product="${escapeAttribute(p.id)}">Delete</button>
+            </div>`).join("")}`;
+        }).join("") || `<p class="admin-note">No packages yet. Add one on the left.</p>`}
+      </div>
+    </div>
+    <h3>Recent orders</h3>
+    <div class="order-admin-list">
+      ${res.orders.length ? res.orders.map((order) => `
+        <details class="admin-order">
+          <summary>
+            <span><strong>${escapeHtml(order.username)}</strong> · ${escapeHtml(order.productName)} <small>(${escapeHtml(serverName[order.serverId] || order.serverId)})</small></span>
+            <span>${money(order.amountPaidCents ?? order.totalCents)}</span>
+            <span class="order-status ${escapeAttribute(order.status)}">${escapeHtml(order.status)}</span>
+            <small>${formatLongDateTime(order.createdAt)}</small>
+          </summary>
+          <div class="admin-order-body">
+            <p class="admin-note">Order ${escapeHtml(order.id)} · ${escapeHtml(order.email || "no email")} ${order.paymentIntent ? `· <a href="https://dashboard.stripe.com/payments/${escapeAttribute(order.paymentIntent)}" target="_blank" rel="noopener">View in Stripe</a>` : ""}</p>
+            ${(order.deliveries || []).map((d) => `<div class="delivery-row"><code>${escapeHtml(d.command)}</code><span class="order-status ${escapeAttribute(d.status)}">${escapeHtml(d.status)}${d.executedAt ? ` ${escapeHtml(relativeTime(d.executedAt))}` : ""}</span>${d.status === "pending" ? `<button class="btn danger small" type="button" data-cancel-delivery="${escapeAttribute(d.id)}">Cancel</button>` : ""}</div>`).join("") || `<p class="admin-note">No commands.</p>`}
+            ${order.status === "paid" ? `<button class="btn secondary small" type="button" data-resend-order="${escapeAttribute(order.id)}">Run commands again</button>` : ""}
+          </div>
+        </details>`).join("") : `<p class="admin-note">No orders yet.</p>`}
+    </div>
+    <h3>Give a player something manually</h3>
+    <form id="manualDeliveryForm" class="manual-form">
+      <select name="serverId">${res.servers.map((server) => `<option value="${escapeAttribute(server.id)}">${escapeHtml(server.name)}</option>`).join("")}</select>
+      <input name="username" placeholder="Player name" required>
+      <input name="command" placeholder="Command, e.g. lp user {player} parent add vip" required>
+      <button class="btn secondary">Queue</button>
+    </form>
+  `;
+  const form = document.getElementById("productForm");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const result = await api("/api/admin/store", {
+      action: "save-product",
+      product: {
+        id: form.id.value,
+        serverId: form.serverId.value,
+        name: form.name.value,
+        price: form.price.value,
+        category: form.category.value,
+        sort: form.sort.value,
+        image: form.image.value,
+        description: form.description.value,
+        commands: form.commands.value,
+        requireOnline: form.requireOnline.checked,
+        enabled: form.enabled.checked
+      }
+    });
+    if (!result.ok) {
+      document.getElementById("productMessage").textContent = result.error;
+      return;
+    }
+    editingProductId = "";
+    renderAdminStore();
+  });
+  document.getElementById("cancelEdit")?.addEventListener("click", () => { editingProductId = ""; renderAdminStore(); });
+  root.querySelectorAll("[data-edit-product]").forEach((b) => b.addEventListener("click", () => {
+    editingProductId = b.dataset.editProduct;
+    renderAdminStore().then(() => document.getElementById("productForm")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }));
+  const act = (selector, build, confirmText) => root.querySelectorAll(selector).forEach((b) => b.addEventListener("click", async () => {
+    if (confirmText && !confirm(confirmText)) return;
+    const result = await api("/api/admin/store", build(b));
+    if (!result.ok) alert(result.error || "Failed");
+    renderAdminStore();
+  }));
+  act("[data-toggle-product]", (b) => ({ action: "toggle-product", id: b.dataset.toggleProduct, enabled: b.dataset.enabled === "true" }));
+  act("[data-delete-product]", (b) => ({ action: "delete-product", id: b.dataset.deleteProduct }), "Delete this package? Past orders are kept.");
+  act("[data-resend-order]", (b) => ({ action: "resend-order", id: b.dataset.resendOrder }), "Queue this order's commands to run again?");
+  act("[data-cancel-delivery]", (b) => ({ action: "cancel-delivery", id: b.dataset.cancelDelivery }));
+  document.getElementById("manualDeliveryForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const f = event.currentTarget;
+    const result = await api("/api/admin/store", { action: "manual-delivery", serverId: f.serverId.value, username: f.username.value, command: f.command.value });
+    if (!result.ok) return alert(result.error || "Failed");
+    renderAdminStore();
+  });
 }

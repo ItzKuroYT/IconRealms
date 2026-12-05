@@ -43,7 +43,7 @@ const assetVersion = (() => {
 })();
 
 const legacyRoutes = { home: "/", "index": "/" };
-for (const name of [...Object.keys(PAGES), "store"]) legacyRoutes[name] ||= `/${name}/`;
+for (const name of Object.keys(PAGES)) legacyRoutes[name] ||= `/${name}/`;
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -68,7 +68,6 @@ const server = http.createServer(async (req, res) => {
     if (p === "/sitemap.xml") return send(res, 200, sitemap(await safeDb()), types[".xml"], "public, max-age=3600");
     if (p === "/robots.txt") return send(res, 200, robots(), types[".txt"], "public, max-age=86400");
     if (p === "/site.webmanifest") return send(res, 200, manifest(), "application/manifest+json", "public, max-age=86400");
-    if (p === "/store" || p === "/store/") return redirect(res, 302, config.brand.tebexUrl);
     if (p.startsWith("/assets/") || rootFiles.has(p)) return serveFile(req, res, p, url);
 
     // Legacy URLs: /home/, /forums.html, /forums → clean canonical paths.
