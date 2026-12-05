@@ -3,24 +3,27 @@ const IconRealmsConfig = {
     name: "IconRealms",
     serverAddress: "icongen.minehut.gg",
     minecraftVersion: "1.20+",
-    logo: "assets/icon.png",
-    favicon: "assets/icon.png",
-    lightBanner: "assets/banner-lightmode.png",
-    darkBanner: "assets/banner-darkmode.png",
+    siteUrl: "https://iconrealms.net",
+    tagline: "A Minecraft server network with custom gens, box PvP, kits and survival gamemodes.",
+    logo: "assets/logo.png",
+    favicon: "assets/favicon-32.png",
+    lightBanner: "assets/banner-light.webp",
+    darkBanner: "assets/banner-dark.webp",
     tebexUrl: "https://icongens.tebex.io"
   },
   api: {
-    // GitHub Pages has no serverless functions, so it should call the Vercel API.
-    // Localhost still uses the local dev server API automatically.
-    baseUrl: "https://icon-realms.vercel.app"
+    // Empty = same origin. The site and API are both served from iconrealms.net.
+    baseUrl: ""
   },
   administrators: ["TheStickBoy", "ItzKuro_", "ItsBurb_", "Noobie_LOL"],
   discord: {
     guildId: "1457983897936855199",
+    // Paste a permanent invite link here (e.g. "https://discord.gg/xxxx") to make the header button open Discord directly.
+    invite: "",
     theme: "dark"
   },
   nav: [
-    ["Home", "home/"],
+    ["Home", "./"],
     ["News", "news/"],
     ["Forums", "forums/"],
     ["Gamemodes", "gamemodes/"],
@@ -30,7 +33,6 @@ const IconRealmsConfig = {
     ["Store", "store/"]
   ],
   home: {
-    kicker: "Landing pad",
     welcome: "WELCOME TO ICONREALMS!!",
     headline: "A New Adventure Awaits",
     intro: "Explore custom game modes, collect unique rewards, level up your journey, and create your own story on IconRealms."

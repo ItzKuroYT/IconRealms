@@ -2,6 +2,7 @@ const config = window.IconRealmsConfig;
 const page = document.body.dataset.page;
 let activeDmUser = "";
 let adTimer = 0;
+let serverStatusRequest = null;
 let state = {
   user: null,
   categories: config.forumCategories,
@@ -28,6 +29,10 @@ function assetUrl(value) {
 
 async function start() {
   document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
+  // Paint the real layout immediately, then re-render once live data arrives.
+  renderLayout();
+  renderPage();
+  bindGlobalActions();
   await loadState();
   renderLayout();
   renderPage();
@@ -46,44 +51,87 @@ async function loadState() {
 
 function renderLayout() {
   const app = document.getElementById("app");
+  const ip = config.brand.serverAddress;
   app.innerHTML = `
     <header class="site-header">
-      <nav class="topbar">
-        <div class="nav">
-          ${config.nav.map(([label, href]) => `<a class="${active(label)}" href="${href}">${label}</a>`).join("")}
-          ${state.user?.isAdmin ? `<a class="${page === "admin" ? "active" : ""}" href="${pageUrl("admin")}">Admin</a>` : ""}
+      <div class="hero ${page === "home" ? "hero-home" : ""}">
+        <div class="hero-inner">
+          <button class="hero-card hero-ip" type="button" data-copy-hero="${escapeAttribute(ip)}" title="Click to copy the server IP">
+            <span class="hero-icon">${icon("play")}</span>
+            <span class="hero-text">
+              <strong data-copy-label>${escapeHtml(ip)}</strong>
+              <small data-server-status>Checking status…</small>
+            </span>
+          </button>
+          <a class="logo-link" href="${pageUrl("home")}" aria-label="${escapeAttribute(config.brand.name)} home">
+            <img id="mainLogo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="300" height="197">
+            <span class="logo-fallback">${escapeHtml(config.brand.name)}</span>
+          </a>
+          <a class="hero-card hero-discord" href="${escapeAttribute(discordInvite())}" ${discordInvite().startsWith("http") ? `target="_blank" rel="noopener"` : ""}>
+            <span class="hero-text">
+              <strong>Join our Discord</strong>
+              <small data-discord-count>Community chat &amp; support</small>
+            </span>
+            <span class="hero-icon">${icon("discord")}</span>
+          </a>
         </div>
-        <div class="actions">
-          ${state.user ? `<button class="icon-button notify-button ${unreadNotifications().length ? "has-alert" : ""}" id="notificationToggle" type="button" title="Notifications">!</button>` : ""}
-          <button class="icon-button settings-button" id="settingsToggle" type="button" title="Settings">⚙</button>
-          <form class="search" id="searchForm">
-            <span>Search</span>
-            <input id="searchInput" placeholder="Search">
-          </form>
-          <a class="account-button" href="${state.user ? pageUrl("profile") : pageUrl("login")}">${state.user ? escapeHtml(state.user.username) : "Login"}</a>
+      </div>
+      <nav class="navbar" aria-label="Main">
+        <div class="navbar-inner">
+          <button class="nav-toggle" id="navToggle" type="button" aria-label="Menu" aria-expanded="false">${icon("menu")}</button>
+          <div class="nav" id="mainNav">
+            ${config.nav.map(([label, href]) => `<a class="${active(label)}" href="${href}">${label}</a>`).join("")}
+            ${state.user?.isAdmin ? `<a class="${page === "admin" ? "active" : ""}" href="${pageUrl("admin")}">Admin</a>` : ""}
+          </div>
+          <div class="actions">
+            <form class="search" id="searchForm" role="search">
+              ${icon("search")}
+              <input id="searchInput" placeholder="Search forums" aria-label="Search forums">
+            </form>
+            ${state.user ? `<button class="icon-button notify-button ${unreadNotifications().length ? "has-alert" : ""}" id="notificationToggle" type="button" title="Notifications" aria-label="Notifications">${icon("bell")}</button>` : ""}
+            <button class="icon-button settings-button" id="settingsToggle" type="button" title="Settings" aria-label="Settings">${icon("gear")}</button>
+            ${state.user
+              ? `<a class="account-button" href="${pageUrl("profile")}"><img src="${avatar(state.user.username, 32)}" alt="" width="22" height="22">${escapeHtml(state.user.username)}</a>`
+              : `<a class="account-button" href="${pageUrl("login")}">Log in</a>`}
+          </div>
         </div>
       </nav>
-      <a class="logo-link" href="${pageUrl("home")}">
-        <img id="mainLogo" src="${assetUrl(config.brand.logo)}" alt="${config.brand.name}">
-        <span class="logo-fallback">${config.brand.name}</span>
-      </a>
     </header>
     <main class="page">
-      <section class="direct-bar site-direct">${directTrail()}</section>
+      ${page === "home" ? "" : `<nav class="direct-bar site-direct" aria-label="Breadcrumb">${directTrail()}</nav>`}
       <div id="pageContent"></div>
     </main>
     <footer class="footer">
-      <div class="footer-top">
-        <img class="footer-logo" src="${assetUrl(config.brand.logo)}" alt="${config.brand.name}">
-        <div class="footer-links">
-          <a href="${pageUrl("home")}">Home</a>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img class="footer-logo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="120" height="79" loading="lazy">
+          <p>${escapeHtml(config.brand.tagline || "")}</p>
+          <button class="copy-ip" type="button" data-copy-ip="${escapeAttribute(ip)}">${escapeHtml(ip)}</button>
+        </div>
+        <div class="footer-col">
+          <h3>Server</h3>
+          <a href="${pageUrl("gamemodes")}">Gamemodes</a>
+          <a href="${pageUrl("store")}">Store</a>
+          <a href="${pageUrl("supporters")}">Supporters</a>
+          <a href="${pageUrl("staff")}">Staff team</a>
+        </div>
+        <div class="footer-col">
+          <h3>Community</h3>
+          <a href="${pageUrl("news")}">News</a>
           <a href="${pageUrl("forums")}">Forums</a>
-          <a href="${pageUrl("staff")}">Staff</a>
-          <a href="${pageUrl("privacy")}">Privacy Policy</a>
+          <a href="${pageUrl("community")}">Discord</a>
+          <a href="${pageUrl("forums")}?board=rules">Rules</a>
+        </div>
+        <div class="footer-col">
+          <h3>Account</h3>
+          ${state.user ? `<a href="${pageUrl("profile")}">My profile</a>` : `<a href="${pageUrl("login")}">Log in</a><a href="${pageUrl("signup")}">Create account</a>`}
+          <a href="${pageUrl("privacy")}">Privacy policy</a>
         </div>
       </div>
-      <p>Copyright 2026 ${config.brand.name}</p>
-      <small>We are not affiliated with Mojang, AB.</small>
+      <div class="footer-bottom">
+        <span>&copy; ${new Date().getFullYear()} ${escapeHtml(config.brand.name)}. All rights reserved.</span>
+        <span>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</span>
+      </div>
     </footer>
     ${settingsPanel()}
     ${state.user ? notificationPanel() + dmDock() : ""}
@@ -100,6 +148,44 @@ function renderLayout() {
   document.querySelector(".footer-logo").addEventListener("error", (event) => {
     event.currentTarget.style.display = "none";
   });
+  loadDiscordCount();
+}
+
+function discordInvite() {
+  return config.discord?.invite || pageUrl("community");
+}
+
+async function loadDiscordCount() {
+  const target = document.querySelector("[data-discord-count]");
+  if (!target || !config.discord?.guildId) return;
+  try {
+    const res = await fetch(`https://discord.com/api/guilds/${config.discord.guildId}/widget.json`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.instant_invite && !config.discord.invite) {
+      const link = document.querySelector(".hero-discord");
+      link.href = data.instant_invite;
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+    if (typeof data.presence_count === "number") target.textContent = `${data.presence_count.toLocaleString()} members online`;
+  } catch {}
+}
+
+function icon(name) {
+  const paths = {
+    play: '<path d="M8 5v14l11-7z"/>',
+    discord: '<path d="M19.6 5.3A16.5 16.5 0 0 0 15.5 4l-.5 1a15 15 0 0 0-6 0l-.5-1a16.4 16.4 0 0 0-4.1 1.3C1.8 9.2 1.1 13 1.4 16.7A16.6 16.6 0 0 0 6.5 19l1-1.6c-.6-.2-1.1-.5-1.6-.8l.4-.3a11.8 11.8 0 0 0 11.4 0l.4.3c-.5.3-1 .6-1.6.8l1 1.6a16.5 16.5 0 0 0 5.1-2.3c.4-4.3-.7-8-3-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/>',
+    menu: '<path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/>',
+    search: '<path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/>',
+    bell: '<path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/>',
+    gear: '<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.4-2.7a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/>',
+    mail: '<path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm9 7.2L4.3 7H4v.6l8 5.4 8-5.4V7h-.3Z"/>',
+    chat: '<path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 1-2Z"/>',
+    lock: '<path d="M17 9V7A5 5 0 0 0 7 7v2H5v13h14V9Zm-8 0V7a3 3 0 0 1 6 0v2Z"/>',
+    news: '<path d="M4 4h13v16H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1Zm15 4h2v10a2 2 0 0 1-4 0V8ZM6 7v4h8V7Zm0 6v2h8v-2Zm0 3v1.5h8V16Z"/>'
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${paths[name] || ""}</svg>`;
 }
 
 function settingsPanel() {
@@ -136,7 +222,7 @@ function notificationPanel() {
 
 function dmDock() {
   return `
-    <button class="dm-launcher ${unreadDmCount() ? "has-alert" : ""}" id="dmLauncher" type="button" title="Direct messages">✉</button>
+    <button class="dm-launcher ${unreadDmCount() ? "has-alert" : ""}" id="dmLauncher" type="button" title="Direct messages" aria-label="Direct messages">${icon("mail")}</button>
     <aside class="dm-drawer" id="dmDrawer">
       <header>
         <button class="btn secondary dm-back" id="dmBack" type="button">Back</button>
@@ -211,6 +297,21 @@ function bindGlobalActions() {
     document.documentElement.dataset.theme = next;
     localStorage.setItem("theme", next);
     setBanner();
+  });
+  document.getElementById("navToggle")?.addEventListener("click", (event) => {
+    const nav = document.getElementById("mainNav");
+    const open = nav.classList.toggle("open");
+    event.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+  document.querySelectorAll("[data-copy-hero]").forEach((button) => button.addEventListener("click", async () => {
+    const label = button.querySelector("[data-copy-label]");
+    try { await navigator.clipboard?.writeText(button.dataset.copyHero); } catch {}
+    label.textContent = "IP copied!";
+    setTimeout(() => { label.textContent = button.dataset.copyHero; }, 1400);
+  }));
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".floating-panel, #settingsToggle, #notificationToggle")) return;
+    document.querySelectorAll(".floating-panel.open").forEach((panel) => panel.classList.remove("open"));
   });
   document.getElementById("searchForm").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -294,65 +395,92 @@ function mediaType(url) {
 function setBanner() {
   const isLight = document.documentElement.dataset.theme === "light";
   const banner = assetUrl(isLight ? config.brand.lightBanner : config.brand.darkBanner);
-  document.querySelector(".site-header").style.setProperty("--banner", `url("${banner}")`);
+  document.querySelector(".hero")?.style.setProperty("--banner", `url("${new URL(banner, document.baseURI).href}")`);
 }
 
 function renderPage() {
-  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy };
+  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy, notfound };
   document.getElementById("pageContent").innerHTML = (views[page] || home)();
   bindPageActions();
   loadServerStatus();
 }
 
 function home() {
-  const latest = latestAnnouncement();
+  const latest = feedPosts("homeLatest");
+  const h = config.home;
   return `
-    <section class="notice">${escapeHtml(config.home.welcome)}</section>
+    <section class="home-intro panel">
+      <div>
+        ${h.welcome ? `<p class="eyebrow">${escapeHtml(h.welcome)}</p>` : ""}
+        <h1>${escapeHtml(h.headline)}</h1>
+        <p>${escapeHtml(h.intro)}</p>
+        <div class="button-row">
+          <button class="btn" type="button" data-copy-ip="${escapeAttribute(config.brand.serverAddress)}">Copy IP: ${escapeHtml(config.brand.serverAddress)}</button>
+          <a class="btn secondary" href="${pageUrl("gamemodes")}">Browse gamemodes</a>
+          <a class="btn secondary" href="${pageUrl("store")}">Visit store</a>
+        </div>
+      </div>
+      <dl class="quick-facts">
+        <div><dt>Java IP</dt><dd>${escapeHtml(config.brand.serverAddress)}</dd></div>
+        <div><dt>Version</dt><dd>${escapeHtml(config.brand.minecraftVersion)}</dd></div>
+        <div><dt>Status</dt><dd data-server-status>Checking…</dd></div>
+      </dl>
+    </section>
     <section class="layout">
       <div class="stack">
-        <article class="welcome">
-          <div>
-            <p class="kicker">${escapeHtml(config.home.kicker || "")}</p>
-            <h1>${escapeHtml(config.home.headline)}</h1>
-            <p>${escapeHtml(config.home.intro)}</p>
-          </div>
-        </article>
-        ${latest ? newsCard(latest) : ""}
+        <div class="block-head"><h2>Latest news</h2><a href="${pageUrl("news")}">All news &rarr;</a></div>
+        ${latest.length ? latest.map(newsCard).join("") : `<article class="panel composer"><p>No announcements yet.</p></article>`}
+        <div class="block-head"><h2>Gamemodes</h2><a href="${pageUrl("gamemodes")}">View all &rarr;</a></div>
+        <div class="mode-strip">${config.gamemodes.map(modeCard).join("")}</div>
       </div>
-      <aside class="stack">
-        ${serverBox("Checking...")}
+      <aside class="stack sidebar">
+        ${serverBox("Checking…")}
         ${discordFrame()}
       </aside>
     </section>
   `;
 }
 
+function modeCard(mode) {
+  const released = /released|live|open/i.test(mode.tag || "");
+  return `<a class="panel mode-card" href="${pageUrl("gamemodes")}?mode=${encodeURIComponent(mode.id || slug(mode.name))}">
+    <span class="mode-tag ${released ? "live" : ""}">${escapeHtml(mode.tag)}</span>
+    <h3>${escapeHtml(mode.name)}</h3>
+    <p>${escapeHtml(mode.description)}</p>
+    <span class="mode-open">${released ? "View live tracker" : "View details"} &rarr;</span>
+  </a>`;
+}
+
+function notfound() {
+  return `<section class="panel composer" style="max-width:560px;margin:20px auto;text-align:center"><h1>Page not found</h1><p>That page doesn't exist or was moved.</p><p><a class="btn" href="${pageUrl("home")}">Back to home</a></p></section>`;
+}
+
 function login() {
   return `
-    <section class="notice">Welcome back to IconRealms</section>
     <article class="panel form-card">
-      <h1>Login to IconRealms</h1>
+      <h1>Log in</h1>
+      <p class="form-lead">Use your Minecraft username and the password you set with <code>/register</code> in-game.</p>
       <form class="form-body" id="loginForm">
         <label><span>Minecraft Username</span><input name="username" autocomplete="username" required></label>
         <label><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="btn">Submit</button>
+        <button class="btn">Log in</button>
         <p class="message" id="formMessage"></p>
       </form>
     </article>
-    <p class="form-note">Need an account? Use <strong>/register email password</strong> in-game, then log in here with that password.</p>
+    <p class="form-note">No account yet? Join <strong>${escapeHtml(config.brand.serverAddress)}</strong> and run <code>/register &lt;email&gt; &lt;password&gt;</code>, then log in here.</p>
   `;
 }
 
 function signup() {
   return `
-    <section class="notice">Register in-game first with /register &lt;email&gt; &lt;password&gt;</section>
     <article class="panel form-card">
-      <h1>Create IconRealms Account</h1>
+      <h1>Create your account</h1>
+      <p class="form-lead">Run <code>/register &lt;email&gt; &lt;password&gt;</code> on the server first, then finish here.</p>
       <form class="form-body" id="signupForm">
         <label><span>Minecraft Username</span><input name="username" autocomplete="username" required></label>
         <label><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
         <label><span>Password</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-        <button class="btn">Sign Up</button>
+        <button class="btn">Create account</button>
         <p class="message" id="formMessage"></p>
       </form>
     </article>
@@ -370,7 +498,7 @@ function forums() {
   const query = (params.get("search") || "").toLowerCase();
   const threads = state.threads.filter((thread) => !query || `${thread.title} ${thread.body}`.toLowerCase().includes(query));
   return `
-    <section class="panel breadcrumb">Home / Forums</section>
+    <section class="section-head"><h1>Forums</h1><p>${query ? `Results for “${escapeHtml(query)}”` : "Discuss gamemodes, share media and suggest ideas."}</p></section>
     ${state.categories.map((category) => `
       <section class="panel forum-section">
         <h2>${escapeHtml(category.name)}</h2>
@@ -385,7 +513,6 @@ function boardView(boardId) {
   const threads = state.threads.filter((thread) => thread.boardId === boardId);
   return `
     <section class="section-head">
-      <p class="kicker">Forum Board</p>
       <h1>${escapeHtml(board?.name || "Forum")}</h1>
       <p>${escapeHtml(board?.description || "")}${board?.locked ? " This board is locked." : ""}</p>
     </section>
@@ -409,31 +536,49 @@ function boardView(boardId) {
 function threadView(threadId) {
   const thread = state.threads.find((item) => item.id === threadId);
   if (!thread) return `<section class="panel composer"><h1>Thread not found</h1><a class="btn" href="${pageUrl("forums")}">Back to forums</a></section>`;
-  const board = state.boards.find((item) => item.id === thread.boardId);
+  const canDelete = state.user && (state.user.isAdmin || sameUser(state.user.username, thread.author));
   return `
-    <article class="panel profile-card">
-      <a href="${profileHref(thread.author)}"><img class="avatar" src="${avatar(thread.author, 128)}" alt=""></a>
-      <div>
-        <p class="kicker"><a href="${profileHref(thread.author)}">${escapeHtml(thread.author)}</a></p>
-        <h1>${escapeHtml(thread.title)}</h1>
-        <div class="rich-text">${renderRichText(thread.body)}</div>
-        ${imageGrid(thread.images)}
-        ${state.user && (state.user.isAdmin || sameUser(state.user.username, thread.author)) ? `<button class="btn danger" data-delete-thread="${thread.id}">Delete Post</button>` : ""}
-      </div>
-    </article>
-    <div class="stack" style="width:min(900px,100%);margin:22px auto">
-      ${(thread.replies || []).map((reply) => `<article class="panel composer"><strong><a href="${profileHref(reply.author)}">${escapeHtml(reply.author)}</a></strong><div class="rich-text">${renderRichText(reply.body)}</div>${imageGrid(reply.images)}</article>`).join("")}
+    <section class="section-head thread-head">
+      <h1>${escapeHtml(stripMarks(thread.title))}</h1>
+      <p>Started by <a href="${profileHref(thread.author)}">${escapeHtml(thread.author)}</a> · ${formatLongDate(thread.createdAt)} · ${(thread.replies || []).length} replies${thread.locked ? " · Locked" : ""}</p>
+    </section>
+    <div class="post-list">
+      ${forumPost({ ...thread, isOp: true }, canDelete ? `<button class="btn danger small" data-delete-thread="${thread.id}">Delete thread</button>` : "")}
+      ${(thread.replies || []).map((reply) => forumPost(reply)).join("")}
     </div>
     ${state.user && !thread.locked ? `
-      <section class="panel forum-section" style="width:min(900px,100%)">
+      <section class="panel post-reply">
+        <h2>Write a reply</h2>
         <form class="composer" id="replyForm">
-          <textarea name="body" placeholder="Write a reply" required></textarea>
-          <input name="images" placeholder="Image URLs, comma separated">
+          <textarea name="body" placeholder="Write a reply…" required></textarea>
+          <input name="images" placeholder="Image URLs, comma separated (optional)">
           <input type="hidden" name="threadId" value="${escapeHtml(thread.id)}">
-          <button class="btn">Reply</button>
+          <button class="btn">Post reply</button>
         </form>
       </section>
-    ` : ""}
+    ` : !state.user ? `<p class="form-note"><a href="${pageUrl("login")}">Log in</a> to reply to this thread.</p>` : ""}
+  `;
+}
+
+function forumPost(post, extra = "") {
+  const author = registeredUser(post.author);
+  const staffMember = (state.staff || []).find((person) => sameUser(person.username, post.author));
+  const rank = staffMember?.rank || author?.rank || "Member";
+  const color = config.staffRanks.find(([name]) => name === rank)?.[1];
+  return `
+    <article class="panel forum-post">
+      <aside class="post-author">
+        <a href="${profileHref(post.author)}"><img src="${avatar(post.author, 96)}" alt="" width="72" height="72" loading="lazy"></a>
+        <a class="post-name" href="${profileHref(post.author)}">${escapeHtml(post.author)}</a>
+        <span class="rank-pill" ${color ? `style="background:${color}"` : ""}>${escapeHtml(rank)}</span>
+      </aside>
+      <div class="post-content">
+        <div class="post-meta"><small>${post.createdAt ? formatLongDateTime(post.createdAt) : ""}</small>${post.isOp ? `<small class="op-tag">Original post</small>` : ""}</div>
+        <div class="rich-text">${renderRichText(post.body)}</div>
+        ${imageGrid(post.images)}
+        ${extra ? `<div class="post-actions">${extra}</div>` : ""}
+      </div>
+    </article>
   `;
 }
 
@@ -441,7 +586,7 @@ function news() {
   const posts = feedPosts("newsPage");
   const pageConfig = config.newsPage || {};
   return `
-    <section class="section-head"><p class="kicker">${escapeHtml(pageConfig.kicker || "Updates")}</p><h1>${escapeHtml(pageConfig.title || "News")}</h1></section>
+    <section class="section-head"><h1>${escapeHtml(pageConfig.title || "News")}</h1></section>
     <div class="stack" style="width:min(1040px,100%);margin:0 auto">${posts.map(newsCard).join("") || `<article class="panel composer"><p>${escapeHtml(pageConfig.emptyText || "No news yet.")}</p></article>`}</div>
   `;
 }
@@ -450,9 +595,9 @@ function gamemodes() {
   const modeId = new URLSearchParams(location.search).get("mode");
   if (modeId) return gamemodeTracker(modeId);
   return `
-    <section class="section-head"><p class="kicker">Play</p><h1>Gamemodes</h1></section>
+    <section class="section-head"><h1>Gamemodes</h1><p>Everything running on the IconRealms network, and what's coming next.</p></section>
     <section class="grid-cards">
-      ${config.gamemodes.map((mode) => `<a class="panel mode-card" href="${pageUrl("gamemodes")}?mode=${encodeURIComponent(mode.id || slug(mode.name))}"><p class="kicker">${escapeHtml(mode.tag)}</p><h2>${escapeHtml(mode.name)}</h2><p>${escapeHtml(mode.description)}</p><span class="mode-open">Open tracker</span></a>`).join("")}
+      ${config.gamemodes.map(modeCard).join("")}
     </section>
   `;
 }
@@ -506,7 +651,7 @@ function trackerStat(label, value) {
 
 function community() {
   return `
-    <section class="section-head"><p class="kicker">Community</p><h1>Join the conversation</h1></section>
+    <section class="section-head"><h1>Community</h1><p>Chat with other players, get support and keep up with updates.</p></section>
     <section class="community-layout">
       <article class="welcome" style="grid-template-columns:1fr">
         <div>
@@ -523,7 +668,7 @@ function community() {
 function supporters() {
   const data = state.supporters || config.supporters || {};
   return `
-    <section class="section-head"><p class="kicker">Community</p><h1>${escapeHtml(data.title || "Supporters")}</h1><p>${escapeHtml(data.intro || "")}</p></section>
+    <section class="section-head"><h1>${escapeHtml(data.title || "Supporters")}</h1><p>${escapeHtml(data.intro || "")}</p></section>
     <section class="supporter-podium">
       ${(data.podium || []).map((person, index) => supporterPodium(person, index)).join("")}
     </section>
@@ -550,7 +695,7 @@ function staff() {
   if (username) return staffProfile(username);
   const featured = staffOfMonthCard();
   return `
-    <section class="section-head"><p class="kicker">Team</p><h1>IconRealms Staff</h1></section>
+    <section class="section-head"><h1>Staff team</h1><p>The people who build, run and moderate IconRealms.</p></section>
     ${featured}
     <section class="staff-board">
       ${config.staffRanks.map(([rank, color]) => {
@@ -570,7 +715,7 @@ function staffOfMonthCard() {
   return `
     <section class="staff-month-wrap">
       <a class="panel staff-month-card" href="${staffHref(person.username)}">
-        <div class="staff-month-glow"></div>
+        
         <img src="${person.avatar || avatar(person.username, 128)}" alt="">
         <div>
           <p class="kicker">Staff Of The Month</p>
@@ -740,11 +885,11 @@ function statRow(label, value) {
 }
 
 function admin() {
-  if (!state.user?.isAdmin) return `<section class="panel composer"><h1>Error 67</h1><p>You are not authorized to enter the administrator console.</p><a class="btn" href="${pageUrl("login")}">Login</a></section>`;
+  if (!state.user?.isAdmin) return `<section class="panel composer"><h1>Access denied</h1><p>You need an administrator account to open this page.</p><a class="btn" href="${pageUrl("login")}">Login</a></section>`;
   const supporterData = state.supporters || config.supporters || {};
   const monthPick = state.staffOfMonth;
   return `
-    <section class="section-head"><p class="kicker">Administrator</p><h1>Console</h1></section>
+    <section class="section-head"><h1>Admin console</h1></section>
     <section class="admin-grid admin-console">
       <article class="panel admin-card">
         <h2>Staff Page</h2>
@@ -864,13 +1009,22 @@ function admin() {
 }
 
 function privacy() {
+  const name = escapeHtml(config.brand.name);
   return `
-    <article class="welcome" style="width:min(1040px,100%);margin:0 auto;grid-template-columns:1fr">
-      <div>
-        <p class="kicker">Privacy</p>
-        <h1>Privacy Policy</h1>
-        <p>IconRealms stores Minecraft usernames, emails, UUIDs, hashed passwords, forum posts, staff records, and moderation status for account linking, website login, forums, and administration.</p>
-      </div>
+    <article class="panel prose">
+      <h1>Privacy policy</h1>
+      <p class="muted">Last updated December 2026</p>
+      <h2>What we collect</h2>
+      <p>When you register in-game or on this website, ${name} stores your Minecraft username and UUID, your email address, a salted hash of your password (never the password itself), and your in-game rank and gameplay statistics reported by our servers.</p>
+      <p>If you use the forums, profile or messaging features we store the posts, replies, bio, friends, followers and direct messages you create.</p>
+      <h2>How we use it</h2>
+      <p>This information is used to link your Minecraft account to the website, let you log in, show your public profile and statistics, run the forums, and moderate the community. We do not sell your data.</p>
+      <h2>Cookies</h2>
+      <p>We use a single login cookie to keep you signed in, and your browser's local storage to remember your theme choice. The Discord widget and player avatars are loaded from Discord and mc-heads.net, which may receive your IP address.</p>
+      <h2>Purchases</h2>
+      <p>Store purchases are handled by Tebex. Payment details are processed by Tebex and never reach our servers.</p>
+      <h2>Your choices</h2>
+      <p>You can ask a staff member on our Discord to correct or delete your account data at any time.</p>
     </article>
   `;
 }
@@ -988,9 +1142,11 @@ function bindPageActions() {
     await openDmDrawer(button.dataset.openDm);
   }));
   document.querySelectorAll("[data-copy-ip]").forEach((button) => button.addEventListener("click", async () => {
-    await navigator.clipboard?.writeText(button.dataset.copyIp);
-    button.textContent = "Copied";
-    setTimeout(() => { button.textContent = button.dataset.copyIp; }, 1200);
+    const original = button.dataset.label || button.textContent;
+    button.dataset.label = original;
+    try { await navigator.clipboard?.writeText(button.dataset.copyIp); } catch {}
+    button.textContent = "IP copied!";
+    setTimeout(() => { button.textContent = original; }, 1400);
   }));
   bindForm("dmForm", "/api/user/social", () => location.reload(), (form) => ({
     action: "dm",
@@ -1138,9 +1294,10 @@ function boardRow(board, threads) {
   const latest = threads.find((thread) => thread.boardId === board.id);
   return `
     <a class="board-row" href="${pageUrl("forums")}?board=${board.id}">
-      <span class="forum-icon">Chat</span>
-      <div><strong>${escapeHtml(board.name)}</strong><br><small>${escapeHtml(board.description)}${board.locked ? " / Locked" : ""}</small></div>
-      ${latest ? latestBlock(latest) : `<small>0 Threads</small>`}
+      <span class="forum-icon">${icon(board.locked ? "lock" : "chat")}</span>
+      <div><strong>${escapeHtml(board.name)}</strong><small>${escapeHtml(board.description)}</small></div>
+      <span class="board-count"><strong>${threads.filter((thread) => thread.boardId === board.id).length}</strong><small>threads</small></span>
+      ${latest ? latestBlock(latest) : `<div class="latest empty"><small>No posts yet</small></div>`}
     </a>
   `;
 }
@@ -1148,30 +1305,34 @@ function boardRow(board, threads) {
 function threadRow(thread) {
   return `
     <a class="thread-row" href="${pageUrl("forums")}?thread=${thread.id}">
-      <img class="avatar" src="${avatar(thread.author, 48)}" alt="">
-      <div><strong>${escapeHtml(thread.title)}</strong><br><small>${escapeHtml(thread.author)} / ${date(thread.createdAt)}</small></div>
+      <img class="avatar" src="${avatar(thread.author, 48)}" alt="" loading="lazy">
+      <div><strong>${escapeHtml(thread.title)}</strong><small>by ${escapeHtml(thread.author)} · ${date(thread.createdAt)}</small></div>
       <small>${thread.replies?.length || 0} replies</small>
     </a>
   `;
 }
 
 function latestBlock(thread) {
-  return `<div class="latest"><img class="avatar" src="${avatar(thread.author, 44)}" alt=""><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.author)} / ${date(thread.createdAt)}</small></div>`;
+  return `<div class="latest"><img class="avatar" src="${avatar(thread.author, 44)}" alt="" loading="lazy"><span><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.author)} · ${date(thread.createdAt)}</small></span></div>`;
 }
 
 function newsCard(thread) {
+  const board = (state.boards || []).find((item) => item.id === thread.boardId);
   return `
     <article class="panel news-card">
-      <div class="news-art"></div>
-      <div class="news-body">
-        <span class="badge">Latest</span>
-        <h2>${escapeHtml(thread.title)}</h2>
-        <div class="rich-text">${renderRichText(thread.body)}</div>
-        ${imageGrid(thread.images)}
-        <div class="byline"><img class="avatar" src="${avatar(thread.author, 40)}" alt=""><strong><a href="${profileHref(thread.author)}">${escapeHtml(thread.author)}</a></strong><small>${date(thread.createdAt)}</small></div>
-      </div>
+      <header class="news-head">
+        <span class="badge">${escapeHtml(board?.name || "News")}</span>
+        <h2><a href="${pageUrl("forums")}?thread=${encodeURIComponent(thread.id)}">${escapeHtml(stripMarks(thread.title))}</a></h2>
+        <div class="byline"><img class="avatar" src="${avatar(thread.author, 40)}" alt="" loading="lazy"><a href="${profileHref(thread.author)}">${escapeHtml(thread.author)}</a><small>${formatLongDate(thread.createdAt)}</small></div>
+      </header>
+      <div class="rich-text">${renderRichText(thread.body)}</div>
+      ${imageGrid(thread.images)}
     </article>
   `;
+}
+
+function stripMarks(value) {
+  return String(value || "").replace(/\*\*|__|~~/g, "");
 }
 
 function feedPosts(feedName) {
@@ -1246,11 +1407,16 @@ function staffCard(person, color) {
 }
 
 function serverBox(status = config.brand.minecraftVersion) {
-  return `<div class="server-box"><strong>${escapeHtml(config.brand.serverAddress)}</strong><span data-server-status>${escapeHtml(status)}</span></div>`;
+  return `<div class="panel server-box">
+    <h2>Server status</h2>
+    <button class="copy-ip" type="button" data-copy-ip="${escapeAttribute(config.brand.serverAddress)}">${escapeHtml(config.brand.serverAddress)}</button>
+    <p><span class="status-led"></span><span data-server-status>${escapeHtml(status)}</span></p>
+    <small>Java Edition ${escapeHtml(config.brand.minecraftVersion)} · click the IP to copy</small>
+  </div>`;
 }
 
 function discordFrame() {
-  return `<iframe class="discord-frame" src="https://discord.com/widget?id=${config.discord.guildId}&theme=${config.discord.theme}" width="350" height="500" allowtransparency="true" frameborder="0" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts" title="IconRealms Discord"></iframe>`;
+  return `<iframe class="discord-frame" src="https://discord.com/widget?id=${config.discord.guildId}&theme=${config.discord.theme}" width="350" height="500" loading="lazy" allowtransparency="true" frameborder="0" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts" title="IconRealms Discord"></iframe>`;
 }
 
 function directTrail() {
@@ -1291,11 +1457,12 @@ async function loadServerStatus() {
   const targets = document.querySelectorAll("[data-server-status]");
   if (!targets.length) return;
   try {
-    const res = await fetch(apiUrl("/api/server/status"), { credentials: "include" });
-    const data = await res.json();
+    serverStatusRequest ||= fetch(apiUrl("/api/server/status")).then((res) => res.json());
+    const data = await serverStatusRequest;
     targets.forEach((target) => {
-      target.textContent = data.online ? `Server online${data.players ? ` (${data.players.online}/${data.players.max})` : ""}` : "Server offline";
+      target.textContent = !data.online ? "Server offline" : data.players ? `${data.players.online} player${data.players.online === 1 ? "" : "s"} online` : "Server online";
     });
+    document.body.classList.toggle("server-online", Boolean(data.online));
   } catch {
     targets.forEach((target) => {
       target.textContent = "Server offline";
@@ -1376,7 +1543,7 @@ function staffHref(username) {
 
 function pageUrl(name) {
   const routes = {
-    home: "home/",
+    home: "./",
     login: "login/",
     signup: "signup/",
     forums: "forums/",
@@ -1390,7 +1557,7 @@ function pageUrl(name) {
     privacy: "privacy/",
     store: "store/"
   };
-  return routes[name] || "home/";
+  return routes[name] || "./";
 }
 
 function slug(value) {
