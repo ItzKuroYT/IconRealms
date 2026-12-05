@@ -5,8 +5,8 @@ const IconRealmsConfig = {
     minecraftVersion: "1.20+",
     siteUrl: "https://iconrealms.net",
     tagline: "A Minecraft server network with custom gens, box PvP, kits and dupe survival. Join at play.iconrealms.net.",
-    logo: "assets/logo.png",
-    favicon: "assets/favicon-32.png",
+    logo: "assets/logo.png?v=ir2",
+    favicon: "assets/favicon-32.png?v=ir2",
     lightBanner: "assets/banner-light.webp",
     darkBanner: "assets/banner-dark.webp",
     // Old Tebex store, no longer linked (the website has its own store now).

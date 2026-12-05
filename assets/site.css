@@ -93,7 +93,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 .logo-link { display: block; justify-self: center; }
 .logo-link img {
   display: block;
-  width: clamp(170px, 22vw, 280px);
+  width: clamp(110px, 12vw, 160px);
   height: auto;
   filter: drop-shadow(0 8px 18px rgba(0,0,0,.45));
   transition: transform .2s ease;
@@ -654,7 +654,7 @@ a.chip:hover { border-color: var(--accent); }
   padding: 44px 0 32px;
 }
 .footer-brand p { max-width: 34ch; }
-.footer-logo { width: 120px; height: auto; display: block; margin-bottom: 12px; }
+.footer-logo { width: 88px; height: auto; display: block; margin-bottom: 12px; }
 .footer-col { display: grid; align-content: start; gap: 8px; }
 .footer-col h3 { color: var(--text); font-size: 13px; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
 .footer-col a:hover { color: var(--text); }

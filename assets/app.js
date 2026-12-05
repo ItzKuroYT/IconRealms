@@ -65,7 +65,7 @@ function renderLayout() {
             </span>
           </button>
           <a class="logo-link" href="${pageUrl("home")}" aria-label="${escapeAttribute(config.brand.name)} home">
-            <img id="mainLogo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="300" height="197">
+            <img id="mainLogo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="160" height="160">
             <span class="logo-fallback">${escapeHtml(config.brand.name)}</span>
           </a>
           <a class="hero-card hero-discord" href="${escapeAttribute(discordInvite())}" ${discordInvite().startsWith("http") ? `target="_blank" rel="noopener"` : ""}>
@@ -105,7 +105,7 @@ function renderLayout() {
     <footer class="footer">
       <div class="footer-inner">
         <div class="footer-brand">
-          <img class="footer-logo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="120" height="79" loading="lazy">
+          <img class="footer-logo" src="${assetUrl(config.brand.logo)}" alt="${escapeAttribute(config.brand.name)}" width="88" height="88" loading="lazy">
           <p>${escapeHtml(config.brand.tagline || "")}</p>
           <button class="copy-ip" type="button" data-copy-ip="${escapeAttribute(ip)}">${escapeHtml(ip)}</button>
         </div>
