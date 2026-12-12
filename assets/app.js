@@ -406,6 +406,7 @@ function renderPage() {
   bindPageActions();
   if (page === "store") renderStore();
   if (page === "admin" && state.user?.isAdmin) renderAdminStore();
+  if (page === "admin" && state.user?.isAdmin) startAdminConsole();
   loadServerStatus();
   loadGamemodePing();
 }
@@ -534,7 +535,7 @@ function boardView(boardId) {
         <form class="composer" id="threadForm">
           <input name="title" placeholder="Thread title" required>
           <textarea name="body" placeholder="Start a discussion" required></textarea>
-          <input name="images" placeholder="Image URLs, comma separated">
+          ${mediaField("images")}
           <input type="hidden" name="boardId" value="${escapeHtml(boardId)}">
           <button class="btn">Post Thread</button>
         </form>
@@ -564,7 +565,7 @@ function threadView(threadId) {
         <h2>Write a reply</h2>
         <form class="composer" id="replyForm">
           <textarea name="body" placeholder="Write a reply…" required></textarea>
-          <input name="images" placeholder="Image URLs, comma separated (optional)">
+          ${mediaField("images")}
           <input type="hidden" name="threadId" value="${escapeHtml(thread.id)}">
           <button class="btn">Post reply</button>
         </form>
@@ -911,6 +912,20 @@ function admin() {
   const monthPick = state.staffOfMonth;
   return `
     <section class="section-head"><h1>Admin console</h1></section>
+    <section class="panel admin-card live-console" id="adminConsoleRoot">
+      <div class="console-head">
+        <h2>Server console</h2>
+        <select id="consoleServer" aria-label="Server"><option value="">Waiting for servers…</option></select>
+        <span class="console-state" id="consoleState"></span>
+      </div>
+      <pre class="console-log" id="consoleLog" tabindex="0"></pre>
+      <form id="consoleForm" class="console-form" autocomplete="off">
+        <span aria-hidden="true">&gt;</span>
+        <input name="command" placeholder="Run a console command, e.g. say Hello or lp user Steve parent add vip" aria-label="Console command">
+        <button class="btn">Send</button>
+      </form>
+      <p class="admin-note">Commands run as the server console. Each server needs the IconConsole plugin installed. ↑/↓ for command history.</p>
+    </section>
     <section class="panel admin-card admin-store" id="adminStoreRoot"><h2>Store</h2><p class="admin-note">Loading store…</p></section>
     <section class="admin-grid admin-console">
       <article class="panel admin-card">
@@ -939,7 +954,7 @@ function admin() {
           <select name="boardId">${state.boards.map((board) => `<option value="${board.id}">${escapeHtml(board.name)}</option>`).join("")}</select>
           <input name="title" placeholder="Post title" required>
           <textarea name="body" placeholder="Post body" required></textarea>
-          <input name="images" placeholder="Image URLs, comma separated">
+          ${mediaField("images")}
           <label class="inline-check"><input type="checkbox" name="announcement" value="true"> Post Announcement</label>
           <label class="inline-check"><input type="checkbox" name="newsletter" value="true"> Post Newsletter</label>
           <button class="btn">Add Forum Post</button>
@@ -1105,6 +1120,7 @@ function privacy() {
 }
 
 function bindPageActions() {
+  bindMediaFields();
   bindForm("loginForm", "/api/auth/login", () => location.href = pageUrl("profile"));
   bindForm("signupForm", "/api/auth/signup", () => location.href = pageUrl("profile"));
   bindForm("threadForm", "/api/forums/threads", () => location.reload(), (form) => ({
@@ -1586,7 +1602,194 @@ function renderRichText(value) {
 
 function imageGrid(images) {
   if (!images || !images.length) return "";
-  return `<div class="image-grid">${images.map((src) => `<img src="${escapeHtml(src)}" alt="">`).join("")}</div>`;
+  return `<div class="image-grid">${images.map((src) => mediaTag(src)).join("")}</div>`;
+}
+
+function isVideoUrl(url) {
+  return /\.(mp4|webm|mov)(\?.*)?$/i.test(String(url || ""));
+}
+
+function mediaTag(url) {
+  const src = escapeAttribute(url);
+  if (isVideoUrl(url)) return `<video src="${src}" controls playsinline preload="metadata"></video>`;
+  return `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="" loading="lazy"></a>`;
+}
+
+const UPLOAD_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime";
+
+function mediaField(name, value = "", { single = false } = {}) {
+  return `
+    <div class="media-field" data-media-field ${single ? "data-single" : ""}>
+      <div class="media-row">
+        <input name="${escapeAttribute(name)}" value="${escapeAttribute(value)}" placeholder="${single ? "Upload a file or paste an image/video URL" : "Upload images/videos or paste URLs, comma separated"}">
+        <label class="btn secondary small media-upload">Upload<input type="file" accept="${UPLOAD_ACCEPT}" ${single ? "" : "multiple"} hidden></label>
+      </div>
+      <div class="media-previews"></div>
+      <small class="media-status"></small>
+    </div>`;
+}
+
+function bindMediaFields(root = document) {
+  root.querySelectorAll("[data-media-field]").forEach((field) => {
+    if (field.dataset.bound) return;
+    field.dataset.bound = "1";
+    const input = field.querySelector("input[name]");
+    const fileInput = field.querySelector("input[type=file]");
+    const previews = field.querySelector(".media-previews");
+    const status = field.querySelector(".media-status");
+    const single = field.hasAttribute("data-single");
+    const form = field.closest("form");
+    const refresh = () => {
+      previews.innerHTML = splitImages(input.value).map((url) => `
+        <div class="media-thumb">
+          ${isVideoUrl(url) ? `<video src="${escapeAttribute(url)}" muted preload="metadata"></video><span class="media-badge">Video</span>` : `<img src="${escapeAttribute(url)}" alt="">`}
+          <button type="button" class="media-remove" data-url="${escapeAttribute(url)}" aria-label="Remove">&times;</button>
+        </div>`).join("");
+    };
+    input.addEventListener("input", refresh);
+    previews.addEventListener("click", (event) => {
+      const button = event.target.closest(".media-remove");
+      if (!button) return;
+      input.value = splitImages(input.value).filter((url) => url !== button.dataset.url).join(", ");
+      refresh();
+    });
+    fileInput.addEventListener("change", async () => {
+      const files = [...fileInput.files];
+      fileInput.value = "";
+      if (!files.length) return;
+      const submit = form?.querySelectorAll("button:not([type=button])") || [];
+      submit.forEach((button) => button.disabled = true);
+      status.classList.remove("error");
+      try {
+        for (const file of single ? files.slice(0, 1) : files) {
+          const isVideo = file.type.startsWith("video/");
+          const limit = isVideo ? 95 : 10;
+          if (file.size > limit * 1024 * 1024) throw new Error(`${file.name} is too big (max ${limit} MB for ${isVideo ? "videos" : "images"}).`);
+          const result = await uploadFile(file, (pct) => status.textContent = `Uploading ${file.name}… ${pct}%`);
+          input.value = single ? result.url : [...splitImages(input.value), result.url].join(", ");
+          refresh();
+        }
+        status.textContent = "";
+      } catch (error) {
+        status.textContent = error.message || "Upload failed.";
+        status.classList.add("error");
+      } finally {
+        submit.forEach((button) => button.disabled = false);
+      }
+    });
+    refresh();
+  });
+}
+
+function uploadFile(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", apiUrl("/api/uploads"));
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)); };
+    xhr.onload = () => {
+      const json = parseJson(xhr.responseText || "");
+      if (xhr.status >= 200 && xhr.status < 300 && json.url) return resolve(json);
+      reject(new Error(json.error || (xhr.status === 413 ? "That file is too big." : `Upload failed (${xhr.status}).`)));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed: could not reach the website."));
+    xhr.send(file);
+  });
+}
+
+let consoleTimer = null;
+let consoleSeq = 0;
+let consoleServerId = localStorage.getItem("ir-console-server") || "";
+const consoleHistory = [];
+let consoleHistoryIndex = -1;
+
+function startAdminConsole() {
+  const root = document.getElementById("adminConsoleRoot");
+  if (!root) return;
+  const select = document.getElementById("consoleServer");
+  const log = document.getElementById("consoleLog");
+  const form = document.getElementById("consoleForm");
+  const stateEl = document.getElementById("consoleState");
+  let busy = false;
+
+  const appendLines = (lines, reset) => {
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    if (reset) log.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const line of lines) {
+      const div = document.createElement("div");
+      div.className = `console-line ${line.kind || "log"}${/\b(WARN|WARNING)\b/.test(line.text) ? " warn" : ""}${/\b(ERROR|SEVERE)\b/.test(line.text) ? " error" : ""}`;
+      div.textContent = line.text;
+      frag.appendChild(div);
+    }
+    log.appendChild(frag);
+    while (log.childElementCount > 2000) log.firstElementChild.remove();
+    if (nearBottom || reset) log.scrollTop = log.scrollHeight;
+  };
+
+  const tick = async () => {
+    if (busy || document.hidden || !document.getElementById("adminConsoleRoot")) return;
+    busy = true;
+    try {
+      const res = await fetch(apiUrl(`/api/admin/console?server=${encodeURIComponent(consoleServerId)}&after=${consoleSeq}`), { credentials: "include" });
+      const json = parseJson(await res.text());
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const servers = json.servers || [];
+      if (servers.length && !servers.some((s) => s.id === consoleServerId)) {
+        consoleServerId = (servers.find((s) => s.online) || servers[0]).id;
+        consoleSeq = 0;
+        busy = false;
+        return tick();
+      }
+      const options = servers.length
+        ? servers.map((s) => `<option value="${escapeAttribute(s.id)}" ${s.id === consoleServerId ? "selected" : ""}>${s.online ? "●" : "○"} ${escapeHtml(s.name)}</option>`).join("")
+        : `<option value="">No servers connected yet</option>`;
+      if (select.innerHTML !== options) select.innerHTML = options;
+      const current = servers.find((s) => s.id === consoleServerId);
+      stateEl.textContent = !current ? "Install IconConsole on a server to see its console." : current.online ? "Connected" : `Offline${current.lastSyncAt ? ` · last seen ${relativeTime(current.lastSyncAt)}` : ""}`;
+      stateEl.className = `console-state ${current?.online ? "online" : "offline"}`;
+      if (json.lines?.length || json.reset) appendLines(json.lines || [], json.reset || consoleSeq === 0);
+      consoleSeq = json.seq || 0;
+    } catch (error) {
+      stateEl.textContent = `Could not load console: ${error.message}`;
+      stateEl.className = "console-state offline";
+    } finally {
+      busy = false;
+    }
+  };
+
+  select.addEventListener("change", () => {
+    consoleServerId = select.value;
+    localStorage.setItem("ir-console-server", consoleServerId);
+    consoleSeq = 0;
+    log.innerHTML = "";
+    tick();
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const command = form.command.value.trim();
+    if (!command || !consoleServerId) return;
+    form.command.value = "";
+    if (consoleHistory[consoleHistory.length - 1] !== command) consoleHistory.push(command);
+    consoleHistoryIndex = consoleHistory.length;
+    const result = await api("/api/admin/console", { server: consoleServerId, command });
+    if (!result.ok) appendLines([{ text: result.error, kind: "error" }]);
+    tick();
+  });
+
+  form.command.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (!consoleHistory.length) return;
+    event.preventDefault();
+    consoleHistoryIndex = Math.max(0, Math.min(consoleHistory.length, consoleHistoryIndex + (event.key === "ArrowUp" ? -1 : 1)));
+    form.command.value = consoleHistory[consoleHistoryIndex] || "";
+  });
+
+  clearInterval(consoleTimer);
+  consoleTimer = setInterval(tick, 1500);
+  tick();
 }
 
 function splitImages(value) {
@@ -1781,7 +1984,7 @@ async function renderStore() {
 function productCard(p) {
   return `
     <article class="panel product-card">
-      <div class="product-art">${p.image ? `<img src="${escapeAttribute(p.image)}" alt="" loading="lazy">` : `<span>${escapeHtml((p.name || "?").slice(0, 1))}</span>`}</div>
+      <div class="product-art">${p.image ? (isVideoUrl(p.image) ? `<video src="${escapeAttribute(p.image)}" autoplay muted loop playsinline preload="metadata"></video>` : `<img src="${escapeAttribute(p.image)}" alt="" loading="lazy">`) : `<span>${escapeHtml((p.name || "?").slice(0, 1))}</span>`}</div>
       <div class="product-body">
         <h3>${escapeHtml(p.name)}</h3>
         <p>${escapeHtml(stripMarks(p.description || ""))}</p>
@@ -1804,7 +2007,7 @@ function openProduct(productId) {
       <button class="checkout-close" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="checkout-mount" id="checkoutMount">
-      ${product.image ? `<img class="product-hero" src="${escapeAttribute(product.image)}" alt="">` : ""}
+      ${product.image ? (isVideoUrl(product.image) ? `<video class="product-hero product-hero-video" src="${escapeAttribute(product.image)}" controls autoplay muted loop playsinline></video>` : `<img class="product-hero" src="${escapeAttribute(product.image)}" alt="">`) : ""}
       <div class="rich-text">${renderRichText(product.description || "")}</div>
       ${state.user ? `
         <div class="checkout-confirm">
@@ -1997,7 +2200,7 @@ async function renderAdminStore() {
           <label><span>Sort order</span><input name="sort" type="number" value="${escapeAttribute(editing?.sort ?? 0)}"></label>
         </div>
         <datalist id="categoryList">${[...new Set(res.products.map((p) => p.category).filter(Boolean))].map((c) => `<option value="${escapeAttribute(c)}">`).join("")}</datalist>
-        <label><span>Image URL (optional)</span><input name="image" value="${escapeAttribute(editing?.image || "")}" placeholder="https://…"></label>
+        <div class="media-labelled"><span>Image or video (optional)</span>${mediaField("image", editing?.image || "", { single: true })}</div>
         <label><span>Description</span><textarea name="description" maxlength="1200" placeholder="What the player gets. Supports **bold** and new lines.">${escapeHtml(editing?.description || "")}</textarea></label>
         <label><span>Commands, one per line (run from console, no slash)</span><textarea name="commands" class="mono" required placeholder="lp user {player} parent add vip&#10;crate give {player} vote 3">${escapeHtml((editing?.commands || []).map((c) => c.command).join("\n"))}</textarea></label>
         <p class="admin-note">Placeholders: <code>{player}</code> <code>{uuid}</code> <code>{order}</code> <code>{price}</code></p>
@@ -2049,6 +2252,7 @@ async function renderAdminStore() {
       <button class="btn secondary">Queue</button>
     </form>
   `;
+  bindMediaFields(root);
   const form = document.getElementById("productForm");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { handleApi, readDb } = require("./lib/server");
+const { serveUpload } = require("./lib/uploads");
 const { PAGES, renderPage, sitemap, robots, manifest, SITE } = require("./lib/render");
 const config = require("./config.js");
 
@@ -68,6 +69,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/sitemap.xml") return send(res, 200, sitemap(await safeDb()), types[".xml"], "public, max-age=3600");
     if (p === "/robots.txt") return send(res, 200, robots(), types[".txt"], "public, max-age=86400");
     if (p === "/site.webmanifest") return send(res, 200, manifest(), "application/manifest+json", "public, max-age=86400");
+    if (p.startsWith("/uploads/")) return serveUpload(req, res, p) || notFound(res, url);
     if (p.startsWith("/assets/") || rootFiles.has(p)) return serveFile(req, res, p, url);
 
     // Legacy URLs: /home/, /forums.html, /forums → clean canonical paths.

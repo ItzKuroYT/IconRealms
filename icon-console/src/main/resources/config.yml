@@ -1,0 +1,28 @@
+# IconConsole - shows this server's console on https://iconrealms.net/admin/ and lets
+# website administrators run console commands from there.
+# After editing, run /iconconsole reload
+
+# Website (no trailing slash).
+website-url: "https://iconrealms.net"
+
+# Must match PLUGIN_SHARED_SECRET on the website (same secret as IconRegister / IconStats / IconStore).
+shared-secret: "change-me"
+
+# Unique id + display name for this server in the admin console dropdown.
+# e.g. hub, icongens, icondupe, iconminez, iconkits, icongamez
+server-id: "hub"
+server-name: "Hub"
+
+# Log file to stream (relative to the server folder).
+log-file: "logs/latest.log"
+
+# How often to sync while an admin has the console open (milliseconds, min 500)...
+fast-sync-ms: 1000
+# ...and while nobody is watching (seconds). Commands sent from the website run within this time.
+idle-sync-seconds: 5
+
+# Set to false to only stream the console and ignore commands from the website.
+allow-commands: true
+
+# Commands the website may never run on this server (first word, without slash), e.g. ["stop", "op", "deop"]
+blocked-commands: []

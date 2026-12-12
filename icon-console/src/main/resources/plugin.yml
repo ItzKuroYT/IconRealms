@@ -1,0 +1,15 @@
+name: IconConsole
+main: org.iconrealms.console.IconConsolePlugin
+version: ${project.version}
+api-version: "1.20"
+author: IconRealms
+description: Streams the server console to the IconRealms admin panel and runs commands sent from it.
+website: https://iconrealms.net/admin/
+commands:
+  iconconsole:
+    description: IconConsole admin commands.
+    usage: /iconconsole <status|reload>
+    permission: iconconsole.admin
+permissions:
+  iconconsole.admin:
+    default: op
