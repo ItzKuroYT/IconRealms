@@ -20,7 +20,7 @@ const IconRealmsConfig = {
   discord: {
     guildId: "1457983897936855199",
     // Paste a permanent invite link here (e.g. "https://discord.gg/xxxx") to make the header button open Discord directly.
-    invite: "",
+    invite: "https://discord.gg/7ABNMDjkFE",
     theme: "dark"
   },
   nav: [
@@ -31,7 +31,33 @@ const IconRealmsConfig = {
     ["Community", "community/"],
     ["Staff", "staff/"],
     ["Supporters", "supporters/"],
+    ["Resources", "resources/"],
     ["Store", "store/"]
+  ],
+  // Used by the Terms of Service, Terms of Sale and Privacy Policy (assets/legal.js).
+  legal: {
+    operator: "the IconRealms team",
+    // Optional support email shown on the legal pages next to the Discord link.
+    contactEmail: "",
+    lastUpdated: "December 12, 2026"
+  },
+  // Resources page: partner projects and hosting.
+  resources: [
+    {
+      title: "Our projects",
+      intro: "Other sites made by the IconRealms team.",
+      items: [
+        { name: "Icon Listing", url: "https://minecraftlisting.org", logo: "assets/partner-iconlisting.webp", tag: "Server list", description: "Find the best Minecraft servers for Java and Bedrock: SMP, PvP, Survival, Lifesteal and more. Server owners can list and advertise their server for free." },
+        { name: "IconBuilds", url: "https://minestore.org", logo: "assets/partner-iconbuilds.webp", tag: "Server resources", description: "Download Minecraft Skripts, plugins, builds, server setups, configurations, texture packs, custom models and Discord bot setups." }
+      ]
+    },
+    {
+      title: "Hosting",
+      intro: "The host that powers the IconRealms servers.",
+      items: [
+        { name: "PulsedMC", url: "https://pulsedmc.net", logo: "assets/partner-pulsedmc.webp", tag: "Game server hosting", description: "Game server hosting for Minecraft, Rust, FiveM and more. IconRealms runs on PulsedMC." }
+      ]
+    }
   ],
   home: {
     welcome: "WELCOME TO ICONREALMS!!",

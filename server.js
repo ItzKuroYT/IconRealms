@@ -39,7 +39,7 @@ for (const file of fs.readdirSync(root)) {
 
 const assetVersion = (() => {
   const hash = crypto.createHash("sha1");
-  for (const file of ["assets/app.js", "assets/site.css", "config.js"]) hash.update(fs.readFileSync(path.join(root, file)));
+  for (const file of ["assets/app.js", "assets/site.css", "assets/legal.js", "config.js"]) hash.update(fs.readFileSync(path.join(root, file)));
   return hash.digest("hex").slice(0, 10);
 })();
 
@@ -73,7 +73,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/assets/") || rootFiles.has(p)) return serveFile(req, res, p, url);
 
     // Legacy URLs: /home/, /forums.html, /forums → clean canonical paths.
-    const legacy = p.match(/^\/([a-z]+)(?:\.html|\/index\.html)?\/?$/);
+    const legacy = p.match(/^\/([a-z][a-z-]*)(?:\.html|\/index\.html)?\/?$/);
     if (p === "/index.html" || p === "/home" || p === "/home/" || p === "/home.html") return redirect(res, 301, `/${url.search}`);
     if (legacy && PAGES[legacy[1]] && p !== `/${legacy[1]}/`) return redirect(res, 301, `/${legacy[1]}/${url.search}`);
 

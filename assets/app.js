@@ -115,19 +115,24 @@ function renderLayout() {
           <a href="${pageUrl("store")}">Store</a>
           <a href="${pageUrl("supporters")}">Supporters</a>
           <a href="${pageUrl("staff")}">Staff team</a>
+          <a href="${pageUrl("resources")}">Resources</a>
         </div>
         <div class="footer-col">
           <h3>Community</h3>
           <a href="${pageUrl("news")}">News</a>
           <a href="${pageUrl("forums")}">Forums</a>
-          <a href="${pageUrl("community")}">Discord</a>
+          <a href="${escapeAttribute(discordInvite())}" ${discordInvite().startsWith("http") ? `target="_blank" rel="noopener"` : ""}>Discord</a>
           <a href="${pageUrl("forums")}?board=rules">Rules</a>
         </div>
         <div class="footer-col">
           <h3>Account</h3>
           ${state.user ? `<a href="${pageUrl("profile")}">My profile</a>` : `<a href="${pageUrl("login")}">Log in</a><a href="${pageUrl("signup")}">Create account</a>`}
-          <a href="${pageUrl("terms")}">Terms of sale</a>
-          <a href="${pageUrl("privacy")}">Privacy policy</a>
+        </div>
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <a href="${pageUrl("terms")}">Terms of Service</a>
+          <a href="${pageUrl("terms-of-sale")}">Terms of Sale</a>
+          <a href="${pageUrl("privacy")}">Privacy Policy</a>
         </div>
       </div>
       <div class="footer-bottom">
@@ -177,6 +182,7 @@ async function loadDiscordCount() {
 function icon(name) {
   const paths = {
     play: '<path d="M8 5v14l11-7z"/>',
+    external: '<path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z"/>',
     discord: '<path d="M19.6 5.3A16.5 16.5 0 0 0 15.5 4l-.5 1a15 15 0 0 0-6 0l-.5-1a16.4 16.4 0 0 0-4.1 1.3C1.8 9.2 1.1 13 1.4 16.7A16.6 16.6 0 0 0 6.5 19l1-1.6c-.6-.2-1.1-.5-1.6-.8l.4-.3a11.8 11.8 0 0 0 11.4 0l.4.3c-.5.3-1 .6-1.6.8l1 1.6a16.5 16.5 0 0 0 5.1-2.3c.4-4.3-.7-8-3-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/>',
     menu: '<path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/>',
     search: '<path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/>',
@@ -401,7 +407,7 @@ function setBanner() {
 }
 
 function renderPage() {
-  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy, notfound, store, terms };
+  const views = { home, login, signup, forums, news, gamemodes, community, supporters, staff, profile, admin, privacy, notfound, store, terms, resources, "terms-of-sale": termsOfSale };
   document.getElementById("pageContent").innerHTML = (views[page] || home)();
   bindPageActions();
   if (page === "store") renderStore();
@@ -679,7 +685,7 @@ function community() {
         <div>
           <h2>Discord, forums, and server updates.</h2>
           <p>Chat with players, share media, make suggestions, and keep up with what is happening on IconRealms.</p>
-          <div class="chips"><a class="chip" href="${pageUrl("forums")}">Forums</a><a class="chip" href="${pageUrl("news")}">News</a><a class="chip" href="${pageUrl("staff")}">Staff</a></div>
+          <div class="chips"><a class="btn" href="${escapeAttribute(discordInvite())}" target="_blank" rel="noopener">${icon("discord")} Join our Discord</a><a class="chip" href="${pageUrl("forums")}">Forums</a><a class="chip" href="${pageUrl("news")}">News</a><a class="chip" href="${pageUrl("staff")}">Staff</a></div>
         </div>
       </article>
       ${discordFrame()}
@@ -1099,24 +1105,7 @@ function gamemodeFormBody(form) {
 }
 
 function privacy() {
-  const name = escapeHtml(config.brand.name);
-  return `
-    <article class="panel prose">
-      <h1>Privacy policy</h1>
-      <p class="muted">Last updated December 2026</p>
-      <h2>What we collect</h2>
-      <p>When you register in-game or on this website, ${name} stores your Minecraft username and UUID, your email address, a salted hash of your password (never the password itself), and your in-game rank and gameplay statistics reported by our servers.</p>
-      <p>If you use the forums, profile or messaging features we store the posts, replies, bio, friends, followers and direct messages you create.</p>
-      <h2>How we use it</h2>
-      <p>This information is used to link your Minecraft account to the website, let you log in, show your public profile and statistics, run the forums, and moderate the community. We do not sell your data.</p>
-      <h2>Cookies</h2>
-      <p>We use a single login cookie to keep you signed in, and your browser's local storage to remember your theme choice. The Discord widget and player avatars are loaded from Discord and mc-heads.net, which may receive your IP address.</p>
-      <h2>Purchases</h2>
-      <p>Store purchases are handled by Tebex. Payment details are processed by Tebex and never reach our servers.</p>
-      <h2>Your choices</h2>
-      <p>You can ask a staff member on our Discord to correct or delete your account data at any time.</p>
-    </article>
-  `;
+  return legalPage("privacy");
 }
 
 function bindPageActions() {
@@ -1537,7 +1526,9 @@ function directTrail() {
     admin: "Admin",
     privacy: "Privacy",
     store: "Store",
-    terms: "Terms of Sale"
+    resources: "Resources",
+    terms: "Terms of Service",
+    "terms-of-sale": "Terms of Sale"
   };
   const parts = [`<a href="${pageUrl("home")}">Home</a>`];
   if (page !== "home") parts.push(`<span>/</span><a href="${pageUrl(page)}">${labels[page] || page}</a>`);
@@ -1863,7 +1854,9 @@ function pageUrl(name) {
     admin: "admin/",
     privacy: "privacy/",
     store: "store/",
-    terms: "terms/"
+    resources: "resources/",
+    terms: "terms/",
+    "terms-of-sale": "terms-of-sale/"
   };
   return routes[name] || "./";
 }
@@ -1969,7 +1962,7 @@ async function renderStore() {
         ${products.filter((p) => (p.category || "") === category).map(productCard).join("")}
       </div>
     `).join("")}
-    <p class="store-foot">Payments are processed securely by Stripe. By purchasing you agree to our <a href="${pageUrl("terms")}">terms of sale</a>. Items are delivered while you're online on the server you bought for.</p>
+    <p class="store-foot">Payments are processed securely by Stripe. By purchasing you agree to our <a href="${pageUrl("terms-of-sale")}">Terms of Sale</a> and <a href="${pageUrl("terms")}">Terms of Service</a>. Items are delivered while you're online on the server you bought for.</p>
     ${state.user ? `<section class="store-orders" id="storeOrders"></section>` : ""}
   `;
   root.querySelectorAll("[data-store-server]").forEach((button) => button.addEventListener("click", () => {
@@ -2141,22 +2134,39 @@ async function loadMyOrders() {
 }
 
 function terms() {
-  const name = escapeHtml(config.brand.name);
+  return legalPage("terms");
+}
+
+function termsOfSale() {
+  return legalPage("sale");
+}
+
+function legalPage(key) {
+  const legal = window.IconRealmsLegal;
+  if (!legal) return `<article class="panel prose"><p>Loading…</p></article>`;
+  return legal.render(legal.build(config)[key]);
+}
+
+function resources() {
+  const groups = config.resources || [];
   return `
-    <article class="panel prose">
-      <h1>Terms of sale &amp; refund policy</h1>
-      <p class="muted">Last updated December 2026</p>
-      <h2>What you're buying</h2>
-      <p>Everything sold on the ${name} store is a digital, in-game item or perk (such as ranks, keys or currency) for the ${name} Minecraft servers. Items have no real-world value and cannot be exchanged for money.</p>
-      <h2>Delivery</h2>
-      <p>Purchases are delivered automatically to the Minecraft account you are logged in with, on the server the package belongs to. Most items need you to be online on that server; they are delivered the next time you join. If something hasn't arrived within an hour of joining, contact staff on our Discord with your order details.</p>
-      <h2>Refunds</h2>
-      <p>Because items are delivered instantly, purchases are generally non-refundable once delivered. If you were charged but did not receive your item, or were charged twice, contact us and we'll fix it or refund you. Opening a chargeback instead of contacting us may result in the purchased items being removed and the account being banned from the store.</p>
-      <h2>Rules</h2>
-      <p>Purchased items can be lost if your account is banned for breaking server rules. Seasonal items may reset when a new season starts. ${name} is not affiliated with Mojang or Microsoft.</p>
-      <h2>Payments</h2>
-      <p>Payments are processed by Stripe. We never see or store your full card details.</p>
-    </article>
+    <section class="section-head"><h1>Resources</h1><p>Other projects from the ${escapeHtml(config.brand.name)} team, and the host that keeps our servers running.</p></section>
+    ${groups.map((group) => `
+      <section class="resource-group">
+        <div class="resource-group-head"><h2>${escapeHtml(group.title)}</h2>${group.intro ? `<p>${escapeHtml(group.intro)}</p>` : ""}</div>
+        <div class="resource-grid">
+          ${group.items.map((item) => `
+            <a class="panel resource-card" href="${escapeAttribute(item.url)}" target="_blank" rel="noopener">
+              <img class="resource-logo" src="${assetUrl(item.logo)}" alt="" width="72" height="72" loading="lazy">
+              <span class="resource-body">
+                <small class="resource-tag">${escapeHtml(item.tag || "")}</small>
+                <strong>${escapeHtml(item.name)}</strong>
+                <span>${escapeHtml(item.description || "")}</span>
+                <span class="resource-link">${escapeHtml(item.url.replace(/^https?:\/\//, ""))} ${icon("external")}</span>
+              </span>
+            </a>`).join("")}
+        </div>
+      </section>`).join("")}
   `;
 }
 
