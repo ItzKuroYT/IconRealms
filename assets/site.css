@@ -162,13 +162,14 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
   align-items: center;
   gap: 16px;
 }
-.nav { display: flex; align-items: stretch; gap: 2px; flex: 1; min-width: 0; }
+.nav { display: flex; align-items: stretch; gap: 0; flex: 1 0 auto; }
 .nav a {
   position: relative;
   display: flex;
   align-items: center;
-  padding: 0 13px;
+  padding: 0 10px;
   min-height: 56px;
+  white-space: nowrap;
   color: var(--muted);
   font-weight: 600;
   font-size: 14px;
@@ -179,16 +180,19 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 .nav a.active::after {
   content: "";
   position: absolute;
-  left: 13px; right: 13px; bottom: -1px;
+  left: 10px; right: 10px; bottom: -1px;
   height: 3px;
   background: var(--accent);
 }
-.actions { display: flex; align-items: center; gap: 8px; }
+.actions { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.actions > :not(.search) { flex: none; }
 .search {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 210px;
+  flex: 0 1 200px;
+  width: 200px;
+  min-width: 130px;
   height: 36px;
   padding: 0 10px;
   border: 1px solid var(--line);
@@ -682,20 +686,15 @@ a.chip:hover { border-color: var(--accent); }
   .tracker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board-row { grid-template-columns: 44px minmax(0, 1fr) 70px; }
   .board-row .latest { display: none; }
-  .search { width: 160px; }
 }
-@media (max-width: 860px) {
-  .hero, .hero-home { min-height: 0; padding: 22px 0 34px; }
-  .hero-inner { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .logo-link { grid-column: 1 / -1; grid-row: 1; }
-  .hero-ip, .hero-discord { justify-self: stretch; width: auto; }
-  .hero-discord { flex-direction: row-reverse; justify-content: flex-end; }
+@media (max-width: 1180px) {
+  .navbar-inner { position: relative; }
   .navbar .nav-toggle { display: grid; }
   .nav {
     display: none;
     position: absolute;
     top: 100%;
-    left: 0; right: 0;
+    left: -16px; right: -16px;
     flex-direction: column;
     padding: 6px 16px 12px;
     background: var(--bg-2);
@@ -704,7 +703,14 @@ a.chip:hover { border-color: var(--accent); }
   .nav.open { display: flex; }
   .nav a { min-height: 44px; }
   .nav a.active::after { left: 0; right: auto; top: 10px; bottom: 10px; width: 3px; height: auto; }
-  .actions { margin-left: auto; }
+  .search { flex-basis: 260px; width: 260px; }
+}
+@media (max-width: 860px) {
+  .hero, .hero-home { min-height: 0; padding: 22px 0 34px; }
+  .hero-inner { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .logo-link { grid-column: 1 / -1; grid-row: 1; }
+  .hero-ip, .hero-discord { justify-self: stretch; width: auto; }
+  .hero-discord { flex-direction: row-reverse; justify-content: flex-end; }
   .home-intro { grid-template-columns: 1fr; padding: 24px; }
   .footer-inner { grid-template-columns: 1fr 1fr; }
   .footer-brand { grid-column: 1 / -1; }
